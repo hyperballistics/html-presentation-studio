@@ -212,6 +212,23 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 /* Marquee and shared selection bounds are editor-only overlays. */
 #slide{touch-action:none;-webkit-user-select:none;user-select:none}
 #slide textarea{-webkit-user-select:text;user-select:text}
+#object-text {
+  min-block-size: 3lh;
+  max-block-size: min(14lh, max(3lh, 38dvh));
+  overflow-y: auto;
+}
+@supports (field-sizing: content) {
+  #object-text {field-sizing: content;height: auto;resize: none}
+}
+#slide .inline-editor {
+  box-sizing: border-box;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .selection.multi{outline:2px solid var(--accent)}
 .selection-item{position:absolute;z-index:1;pointer-events:none;outline:1px dashed var(--accent);outline-offset:-1px}
 .marquee{position:fixed;z-index:100;pointer-events:none;border:2px solid var(--accent);background:#065fa91c}

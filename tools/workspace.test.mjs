@@ -11,6 +11,7 @@ import {openWorkspace,revision} from './workspace.mjs';
 import {updateContext} from './context.mjs';
 import {proposalFor,renderHTML,renderPDFSource,readHTML,defaults,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
 import {selectionBounds,boxHits,transformSelection,fitToPage,alignSelection} from '../workbench/selection.mjs';
+import {editorDocument,editorTextFields} from '../workbench/rich-text.mjs';
 const id='p01-fixture', section='01-test', folder=`sections/${section}`, name=`${folder}/pages/${id}.html`;
 const original={id,title:'Fixture',background:THEME.paper,notes:'',objects:[{...defaults,id:'hero-title',type:'text',x:70,y:70,text:'测试页'}]};
 const source=renderHTML(original);
@@ -19,6 +20,13 @@ const rasterObject={...defaults,id:'test-image',type:'rect',x:60,y:160,w:100,h:1
 const manifest={version:1,title:'Fixture',sections:[{id:section,title:'Fixture',context:`${folder}/section.md`,pages:[{id,title:'Fixture',file:name}]}]};
 const story=`# Fixture\n\n| Page | Content | Role |\n|---|---|---|\n| \`${id}\` | A | First page |\n`;
 const facts='.runtime/context/PAGE-FACTS.md';
+
+test('rich editor round-trips legacy line breaks, astral text and overlapping marks',()=>{
+  const object={...original.objects[0],text:'甲😀\r\n重点\n',textWeights:[{start:0,end:5,bold:true}],textColors:[{start:1,end:6,color:'#c62828'}]};
+  const result=editorTextFields(editorDocument(object),object);
+  assert.deepEqual(result,object);
+  assert.deepEqual(readHTML(renderHTML({...original,objects:[result]}),id).objects[0],object);
+});
 
 test('image crop keeps original raster data and applies to saved and print projections',()=>{
   const crop={x:10,y:5,w:60,h:40,sourceW:100,sourceH:50};

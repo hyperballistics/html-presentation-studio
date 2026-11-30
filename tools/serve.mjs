@@ -10,7 +10,7 @@ import {updateContext} from './context.mjs';
 import {exportPDF} from './pdf.mjs';
 import {validate,pageBodyLimit,fontAssets,fontFace,renderHTML,renderDeckHTML} from '../workbench/model.mjs';
 
-const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript']};
+const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript'], '/rich-text.mjs':['rich-text.mjs','text/javascript'], '/prosemirror.bundle.mjs':['prosemirror.bundle.mjs','text/javascript']};
 for(const [,name,license] of fontAssets){files[`/fonts/${name}`]=[`fonts/${name}`,'font/woff2'];files[`/fonts/${license}`]=[`fonts/${license}`,'text/plain'];}
 const allowedHost=/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const json=async (req,limit=pageBodyLimit)=>{

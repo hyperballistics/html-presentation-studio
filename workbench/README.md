@@ -14,6 +14,9 @@
 | [`app.mjs`](app.mjs) | 管理浏览器端编辑、草稿、审阅、写回和导出交互。 |
 | [`index.html`](index.html) | 定义工作台界面结构、控件和对话框。 |
 | [`model.mjs`](model.mjs) | 定义演示模型、规格与主题，校验内容并生成 HTML 和 PDF 渲染源。 |
+| [`rich-text.mjs`](rich-text.mjs) | 在单个对象的页模型字段和 ProseMirror 编辑状态之间转换。 |
+| [`prosemirror.bundle.mjs`](prosemirror.bundle.mjs) | 本地加载的 ProseMirror 模块，由 `npm run build:editor` 生成。 |
+| [`prosemirror-LICENSES.txt`](prosemirror-LICENSES.txt) | 随生成模块分发的第三方许可与版权声明。 |
 | [`selection.mjs`](selection.mjs) | 计算框选、选区边界、批量变换和页面适配。 |
 | [`style.css`](style.css) | 定义工具栏、面板、画布、审阅和响应式布局样式。 |
 

@@ -410,6 +410,144 @@ regression('partial-text-bold',async({root,open})=>{
   assert.match(await saved(root,first),/甲<span style="font-weight:700">重点<\/span>乙/);
 });
 
+async function pasteEditorText(editor,text){
+  await editor.press('ControlOrMeta+a');
+  await editor.evaluate((node,value)=>{
+    const clipboardData=new DataTransfer();clipboardData.setData('text/plain',value);
+    node.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+  },text);
+}
+
+regression('text-editors-grow-and-scroll-without-resizing-objects',async({open})=>{
+  const page=await open();
+  await layer(page,'edge').click();
+  const field=el(page,'object-text');
+  const dimensions=input=>input.evaluate(node=>({height:node.offsetHeight,scroll:node.scrollHeight,client:node.clientHeight}));
+  const short=await dimensions(field);
+  const paragraph=Array.from({length:8},(_,i)=>`第 ${i+1} 行文字`).join('\n');
+  await field.fill(paragraph);
+  const medium=await dimensions(field);
+  assert.ok(medium.height>short.height);
+  await field.fill(`${paragraph}\n`.repeat(4));
+  const long=await dimensions(field);
+  assert.ok(long.height>medium.height&&long.scroll>long.client);
+  await field.fill('贴边对象');
+  assert.equal((await dimensions(field)).height,short.height);
+
+  const slide=el(page,'slide'), object=slide.locator('[data-edit-id="edge"].object');
+  await object.click();
+  const inline=slide.locator('.inline-editor');
+  const initial=await dimensions(inline);
+  await pasteEditorText(inline,paragraph);
+  assert.ok((await dimensions(inline)).height>initial.height);
+  const bottomGap=await inline.evaluate(node=>node.parentElement.getBoundingClientRect().bottom-node.getBoundingClientRect().bottom);
+  assert.ok(Math.abs(bottomGap)<.5);
+  const pasted=`${paragraph}\n`.repeat(12);
+  await pasteEditorText(inline,pasted);
+  const overflow=await dimensions(inline);
+  assert.equal(overflow.height,360);
+  assert.ok(overflow.scroll>overflow.client);
+  if(process.env.STUDIO_TEXT_EDITOR_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_TEXT_EDITOR_SCREENSHOT});
+  await inline.press('Escape');
+  await inline.waitFor({state:'detached'});
+  const savedObject=(await draft(page,first)).objects.find(o=>o.id==='edge');
+  assert.deepEqual([savedObject.x,savedObject.y,savedObject.w,savedObject.h],[1130,610,150,110]);
+  assert.equal(savedObject.text,pasted);
+  assert.equal(await field.inputValue(),savedObject.text);
+});
+
+regression('click-on-canvas-text-places-caret-without-intercepting-drag-or-multi-select',async({open})=>{
+  const page=await open();
+  await el(page,'add-text').click();
+  const field=el(page,'object-text');
+  await field.fill('甲乙丙丁');
+  await field.evaluate(node=>node.setSelectionRange(1,3));
+  await el(page,'toggle-range-bold').click();
+  const slide=el(page,'slide'), object=slide.locator('.object[data-edit-id^=text-]');
+  const inline=slide.locator('.inline-editor');
+  const [x,y]=await object.locator('span').evaluate(node=>{
+    const range=document.createRange();
+    range.setStart(node.firstChild,1);range.collapse(true);
+    const rect=range.getBoundingClientRect();
+    return [rect.left,rect.top+rect.height/2];
+  });
+  await page.mouse.click(x,y);
+  assert.equal(await inline.evaluate(node=>{
+    const selection=getSelection(), range=document.createRange();
+    if(!selection.isCollapsed||!node.contains(selection.anchorNode))return -1;
+    range.selectNodeContents(node);range.setEnd(selection.anchorNode,selection.anchorOffset);
+    return range.toString().length;
+  }),2);
+  await page.keyboard.insertText('中');
+  await inline.getByText('乙中丙',{exact:true}).waitFor();
+  assert.equal(await inline.textContent(),'甲乙中丙丁');
+  if(process.env.STUDIO_INLINE_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_INLINE_SCREENSHOT});
+  await inline.press('Escape');
+  assert.equal(await inline.count(),0);
+  assert.equal(await slide.evaluate(node=>node===document.activeElement),true);
+  const bounds=await object.boundingBox();
+  const point=[bounds.x+bounds.width/2,bounds.y+bounds.height/2];
+  await drag(page,point,[point[0]+42,point[1]+24]);await page.mouse.up();
+  assert.equal(await inline.count(),0);
+  assert.ok((await object.boundingBox()).x>bounds.x+30);
+  await slide.locator('[data-edit-id="edge"].object').click({modifiers:['Shift']});
+  assert.equal(await selected(page).count(),2);
+  assert.equal(await inline.count(),0);
+});
+
+regression('rich canvas editing preserves selection marks through writeback and reload',async({root,open})=>{
+  const page=await open();
+  await el(page,'add-text').click();
+  await el(page,'object-text').fill('甲重点乙');
+  const object=el(page,'slide').locator('.object[data-edit-id^=text-]');
+  const editor=el(page,'slide').locator('.ProseMirror');
+  await object.click();
+  await editor.evaluate(node=>getSelection().setBaseAndExtent(node.firstChild,1,node.firstChild,3));
+  await el(page,'text-color-hint').getByText('作用范围：选中的文字',{exact:true}).waitFor();
+  await editor.press('ControlOrMeta+b');
+  await el(page,'text-range-color').fill('#c62828');
+  await el(page,'apply-text-color').click();
+  const marked=editor.locator('span').getByText('重点',{exact:true});
+  assert.deepEqual(await marked.evaluate(node=>[getComputedStyle(node).fontWeight,getComputedStyle(node).color]),['700','rgb(198, 40, 40)']);
+  if(process.env.STUDIO_RICH_TEXT_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_RICH_TEXT_SCREENSHOT});
+  await editor.evaluate(node=>getSelection().collapse(node.lastChild,node.lastChild.length));
+  await editor.press('Enter');
+  await page.keyboard.insertText('第二行');
+  await editor.getByText('第二行',{exact:false}).waitFor();
+  await editor.press('Escape');
+  const model=(await draft(page,first)).objects.at(-1);
+  assert.equal(model.text,'甲重点乙\n第二行');
+  assert.deepEqual(model.textColors,[{start:1,end:3,color:'#c62828'}]);
+  assert.deepEqual(model.textWeights,[{start:1,end:3,bold:true}]);
+  await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
+  await page.reload();
+  await object.click();await editor.locator('span').getByText('重点',{exact:true}).waitFor();
+  assert.deepEqual(readHTML(await saved(root,first),first).objects.at(-1),model);
+});
+
+regression('rich canvas Chinese composition, length guard and Studio undo',async({open})=>{
+  const page=await open();
+  await el(page,'add-text').click();
+  const field=el(page,'object-text');
+  await field.fill('甲');
+  const slide=el(page,'slide'), object=slide.locator('.object[data-edit-id^=text-]');
+  const editor=slide.locator('.ProseMirror');
+  await object.click();
+  await pasteEditorText(editor,'字'.repeat(2001));
+  assert.equal(await editor.textContent(),'甲');
+  await editor.evaluate(node=>getSelection().collapse(node.firstChild,1));
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'zhong',selectionStart:5,selectionEnd:5});
+  await cdp.send('Input.insertText',{text:'中'});
+  await page.waitForFunction(()=>document.getElementById('object-text').value==='甲中');
+  await cdp.detach();
+  await editor.press('ControlOrMeta+z');
+  await editor.waitFor({state:'detached'});
+  assert.equal(await field.inputValue(),'甲');
+  await slide.press('ControlOrMeta+Shift+z');
+  assert.equal(await field.inputValue(),'甲中');
+});
+
 regression('text-style-without-range',async({open})=>{
   const page=await open();
   await el(page,'add-text').click();

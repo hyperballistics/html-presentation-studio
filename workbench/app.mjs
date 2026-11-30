@@ -1,3 +1,4 @@
+import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,moveGuides} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
@@ -278,6 +279,7 @@ function drawSelection(slide){
   selectionBox.append(handle);slide.append(selectionBox);
 }
 function canvas() {
+  endInline(false);
   const slide=populate($('slide'),!previewSource,visiblePage(),false);
   if(!previewSource)drawSelection(slide);
   measure();
@@ -688,6 +690,10 @@ const objectText=$('object-text');
 let textRangeOwner;
 function textRangeSelection() {
   const object=active(), {value,selectionStart,selectionEnd}=objectText;
+  if(inline&&object?.id===inline.id&&object.type==='text'&&!previewSource){
+    const {start,end}=richTextSelection(inline.view);
+    return start===end?null:{object,start,end};
+  }
   if(previewSource||object?.type!=='text'||object.text.replace(/\r\n?/g,'\n')!==value||selectionStart===selectionEnd)return null;
   // A textarea normalizes CRLF to LF. Map its selection back to the source string.
   const offsets=[0];
@@ -728,8 +734,17 @@ function applyTextStyle(key,value,{restore=false,input=null,refocus=false}={}) {
     next=restore?{...object}:{...object,[key]:value};
     delete next[field];
   }
-  commit({...model,objects:model.objects.map(item=>item===object?next:item)},input?`${object.id}:${key}`:'',input??objectText);
-  if(refocus&&range)objectText.focus({preventScroll:true});
+  if(inline?.id===object.id){
+    const {view}=inline;
+    syncRichText(view,next);
+    view.dom.style.color=next.color;
+    view.dom.style.fontWeight=next.bold?'700':'400';
+    commit({...model,objects:model.objects.map(item=>item===object?next:item)},'',null,false);
+    if(refocus)view.focus();
+  }else{
+    commit({...model,objects:model.objects.map(item=>item===object?next:item)},input?`${object.id}:${key}`:'',input??objectText);
+    if(refocus&&range)objectText.focus({preventScroll:true});
+  }
   if(!input)announce(`${range?'选中文字':'整个文本框'}：${color?(restore?'已恢复默认颜色。':'已应用颜色。'):(value?'已加粗。':'已取消加粗。')}`);
 }
 function toggleTextBold(refocus=false) {
@@ -1365,15 +1380,22 @@ function snapEndpoint(point) {
 }
 const deltas={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
 on('stage','pointerdown',e=>{
-  if(!model||previewSource||busy||pointer||e.button!==0||!e.isPrimary||inline)return;
+  if(!model||previewSource||busy||pointer||e.button!==0||!e.isPrimary)return;
   const slide=$('slide'), stage=e.currentTarget;
-  if(!slide.contains(e.target)){
-    if(e.target!==stage||sampling||e.pointerType==='touch')return;
+  let target=e.target;
+  if(inline){
+    if(inline.view.dom.contains(target))return;
+    endInline();
+    target=document.elementFromPoint(e.clientX,e.clientY);
+    if(!target||!stage.contains(target))return;
+  }
+  if(!slide.contains(target)){
+    if(target!==stage||sampling||e.pointerType==='touch')return;
     const bounds=stage.getBoundingClientRect();
     if(e.clientX>=bounds.left+stage.clientWidth||e.clientY>=bounds.top+stage.clientHeight)return;
   }
   if(sampling){const value=sampleColor(e),{prop}=sampling;sampling=null;if(applyColor(prop,value))announce('颜色已应用。');canvasHint();return;}
-  const obj=e.target.closest('[data-edit-id]'), resize=e.target.closest('.resize'), handle=e.target.closest('[data-end]');
+  const obj=target.closest('[data-edit-id]'), resize=target.closest('.resize'), handle=target.closest('[data-end]');
   if(!resize&&!handle){e.preventDefault();slide.focus({preventScroll:true});}
   if(obj&&modifier(e)){selectObject(obj.dataset.editId,true);return;}
   if(obj&&!selection.has(obj.dataset.editId))selectObject(obj.dataset.editId,false);
@@ -1473,25 +1495,93 @@ function finishPointer(e,keep){
   else if(keep&&p.mode==='move'&&p.hit&&selectGroups(model,[p.hit]).size!==selection.size)select([p.hit]);
 }
 on('slide','pointercancel',e=>finishPointer(e,false));on('slide','lostpointercapture',e=>finishPointer(e,false));
-function editInline() {
-  const o=active(); if(!o||o.type==='arrow'||inline||busy||sampling)return;
-  const el=make('textarea','inline-editor'); el.value=o.text; el.maxLength=2000;el.setAttribute('aria-label',`编辑对象 ${o.id} 的文本`);
-  Object.assign(el.style,objectStyle(o));$('slide').append(el); inline=el;
-  el.addEventListener('input',()=>update({text:el.value},'inline',null,false));
-  el.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){el.blur();e.stopPropagation();}});
-  el.addEventListener('blur',()=>{inline=null;group='';render();},{once:true});el.focus();el.select();
+function textOffsetAtPoint(node,{clientX,clientY}) {
+  const position=document.caretPositionFromPoint?.(clientX,clientY);
+  const fallback=position?null:document.caretRangeFromPoint?.(clientX,clientY);
+  const container=position?.offsetNode??fallback?.startContainer;
+  const offset=position?.offset??fallback?.startOffset;
+  if(!container||!node.contains(container))return node.textContent.length;
+  const preceding=document.createRange();
+  preceding.selectNodeContents(node);
+  preceding.setEnd(container,offset);
+  return preceding.toString().length;
 }
-on('slide','dblclick',e=>{if(e.target.closest('[data-edit-id]')) editInline();});
-// A stable canvas listener also handles double taps whose DOM targets were replaced by selection.
-let lastTap;
+function endInline(draw=true) {
+  if(!inline)return;
+  const {view}=inline;
+  const editor=view.dom;
+  inline=null;
+  view.destroy();
+  editor.remove();
+  group='';
+  if(draw)render();
+}
+const canvasTextControls='#text-color-range, [data-toggle="bold"], #swatch-color';
+document.addEventListener('focusin',e=>{
+  if(inline&&!inline.view.dom.contains(e.target)&&!e.target.closest(canvasTextControls))endInline();
+});
+function editInline(offset) {
+  const object=active();
+  if(!object||object.type==='arrow'||object.image||inline||busy||sampling)return;
+  const editor=make('div','inline-editor');
+  editor.setAttribute('role','textbox');
+  editor.setAttribute('aria-multiline','true');
+  editor.setAttribute('aria-label',`编辑对象 ${object.id} 的文本`);
+  const {height,...style}=objectStyle(object);
+  Object.assign(editor.style,style);
+  const pageHeight=canvasSize().h;
+  const roomBelow=pageHeight-object.y, roomAbove=object.y+object.h;
+  const growUp=roomBelow<pageHeight/2&&roomAbove>roomBelow;
+  if(growUp){
+    editor.style.top='auto';
+    editor.style.bottom=`${pageHeight-roomAbove}px`;
+  }
+  const maxHeight=Math.min(growUp?roomAbove:roomBelow,Math.max(object.h,Math.floor(pageHeight/2)));
+  editor.style.minHeight=height;
+  editor.style.maxHeight=`${maxHeight}px`;
+  $('slide').append(editor);
+  const view=mountRichText(editor,object,offset,{
+    change(doc){
+      const current=active();
+      if(current?.id!==object.id||previewSource||busy)return;
+      const next=editorTextFields(doc,current);
+      commit({...model,objects:model.objects.map(item=>item===current?next:item)},`${object.id}:inline`,null,false);
+    },
+    selection:syncTextRangeControls,
+    key(event){
+      const key=event.key.toLowerCase(), command=event.ctrlKey||event.metaKey;
+      if(command&&key==='b'&&object.type==='text'){
+        toggleTextBold(true);
+        return true;
+      }
+      if(command&&['z','y'].includes(key)){
+        endInline(false);
+        if(event.shiftKey||key==='y')timeTravel(future,history);else timeTravel(history,future);
+        render();$('slide').focus({preventScroll:true});
+        return true;
+      }
+      if(key==='escape'){
+        endInline();$('slide').focus({preventScroll:true});
+        event.stopPropagation();
+        return true;
+      }
+      return false;
+    },
+    limit:()=>announce('一个对象的文字最多 2000 字符。'),
+  });
+  inline={view,id:object.id};
+  view.focus();syncTextRangeControls();
+}
 on('slide','pointerup',e=>{
-  const marquee=pointer?.id===e.pointerId&&pointer.mode==='marquee';
+  const p=pointer;
+  const clicked=p?.id===e.pointerId&&p.mode==='move'&&p.hit&&!p.started&&
+    Math.hypot(e.clientX-p.cx,e.clientY-p.cy)<3&&!modifier(e);
   finishPointer(e,true);
-  if(marquee||e.pointerType!=='mouse'||!active()){lastTap=null;return;}
-  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-edit-id]');
-  if(!hit||hit.dataset.editId!==active()?.id){lastTap=null;return;}
-  if(lastTap?.id===active()?.id&&performance.now()-lastTap.time<420&&Math.hypot(lastTap.x-e.clientX,lastTap.y-e.clientY)<5){lastTap=null;editInline();}
-  else lastTap={id:active().id,x:e.clientX,y:e.clientY,time:performance.now()};
+  if(!clicked)return;
+  const o=active();
+  if(o?.id!==p.hit||o.image||o.type==='arrow'||(o.type!=='text'&&!o.text))return;
+  const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-edit-id]');
+  if(node?.dataset.editId===o.id)editInline(textOffsetAtPoint(node,e));
 });
 const textControl=el=>el instanceof Element&&(el.isContentEditable||el.matches('input,textarea,select'));
 const objectFocus=el=>el===document.body||$('slide').contains(el)||layerList.contains(el)||$('ribbon').contains(el);
@@ -1535,7 +1625,6 @@ document.addEventListener('paste',e=>{
   if(!raw&&objectClipboardEntry){e.preventDefault();pasteCopiedObjects();}
 });
 document.addEventListener('keydown',e=>{
-  lastTap=null;
   if(!model||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return;
   if(!$('player').hidden){playerKey(e);return;}
   if(previewSource){
@@ -1850,7 +1939,7 @@ function playerKey(e) {
 }
 action('present',()=>{
   if(busy)return;
-  inline?.blur();sampling=null;canvasHint();
+  endInline();sampling=null;canvasHint();
   playIndex=pageList.findIndex(p=>p.id===model.id);pdfStatus='';playStatus('');
   $('edit-ui').hidden=true;player.hidden=false;
   syncPlayer();showSlide(visiblePage());$('present-stage').focus();
@@ -1895,7 +1984,7 @@ async function exportPages(format,pages,filename,destination,scope){
 }
 async function requestExport(format,{conflictCopy=false,conditional=false}={}){
   if(busy||choosingExport)return;
-  inline?.blur();
+  endInline();
   let scope, snapshot, filename, destination;
   choosingExport=true;
   try{

@@ -11,7 +11,7 @@
 
   如果提示找不到命令，先确认 Node.js 和 npm 已安装并在终端的 `PATH` 中；如果 Node.js 版本低于 22，先升级或切换版本。
 - **必需：一个可打开本机网页的浏览器。** 用它打开工作台即可编辑、播放审阅和导出 HTML；它不必是下文用于 PDF 直出的浏览器。
-- **不用安装项目依赖。** 没有第三方 npm 运行时依赖，启动工作台不用执行 `npm install`。字体随包提供，不用装到系统里。单独使用工作台不需要 Agent 客户端、Skill、MCP 或 API Key。
+- **不用安装项目依赖。** 启动工作台不用执行 `npm install`。ProseMirror 和字体资源随包提供，由本机服务加载。单独使用工作台不需要 Agent 客户端、Skill、MCP 或 API Key。
 
 ### 首次启动
 
@@ -31,7 +31,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Playwright 只用于开发测试，不是工作台的运行依赖。测试在临时多页工作区和随机本机端口运行，覆盖同页副本、跨页粘贴、越界框选、审批写回、冲突恢复和条件导出。失败时可用 `npx playwright show-trace output/browser-tests/<用例>/trace-1.zip` 查看轨迹；启动浏览器失败时还不会生成轨迹。若已安装 Chromium 系浏览器，也可将其可执行文件的绝对路径设为环境变量 `STUDIO_TEST_CHROMIUM`，再运行 `npm run test:browser`。
+运行 `npm run build:editor` 可重建随包提供的 ProseMirror 模块及许可声明。Playwright 用于浏览器回归。测试在临时多页工作区和随机本机端口运行，覆盖同页副本、跨页粘贴、越界框选、审批写回、冲突恢复和条件导出。失败时可用 `npx playwright show-trace output/browser-tests/<用例>/trace-1.zip` 查看轨迹；启动浏览器失败时还不会生成轨迹。若已安装 Chromium 系浏览器，也可将其可执行文件的绝对路径设为环境变量 `STUDIO_TEST_CHROMIUM`，再运行 `npm run test:browser`。
 
 ### 可选：配置 PDF 直出
 
@@ -72,18 +72,18 @@ Playwright 只用于开发测试，不是工作台的运行依赖。测试在临
 | [`README.md`](README.md) | 介绍如何运行、编辑、导出和复用工作区，并提供仓库导航。 |
 | [`STORYLINE.md`](STORYLINE.md) | 按页记录当前演示的内容、作用及前后承接。 |
 | [`deck.manifest.json`](deck.manifest.json) | 登记当前演示的分节、页序、页面 ID 和实体路径。 |
-| [`package-lock.json`](package-lock.json) | 锁定可选浏览器回归测试的开发依赖。 |
+| [`package-lock.json`](package-lock.json) | 锁定浏览器回归和编辑器打包所用的开发依赖。 |
 | [`package.json`](package.json) | 定义 Node.js 版本要求、命令入口和发行包文件范围。 |
 
 ## 许可证
 
-项目采用 MIT 许可证，全文见 [LICENSE](LICENSE)。随包字体遵循各自的 SIL Open Font License 1.1，许可文件见[字体目录](workbench/fonts/)。
+项目采用 MIT 许可证，全文见 [LICENSE](LICENSE)。随包字体遵循各自的 SIL Open Font License 1.1，许可文件见[字体目录](workbench/fonts/)。ProseMirror 及其依赖的许可见[第三方声明](workbench/prosemirror-LICENSES.txt)。
 
 ## 试一页
 
 包内预置一页可运行示例，方便验证编辑、草稿和导出。它不是项目需求或正式案例；新项目按下文替换自己的内容指针。
 
-1. 双击画布文字，或从右侧属性修改字体、字号、字形、对齐、文字色。矩形支持像素圆角；形状支持独立填充、边框颜色和粗细（0 = 无边框）。点击色块打开颜色选择器，点「取色」吸取屏幕颜色；系统吸管不可用时，可点画布对象取样式色、点空白取背景。在左侧大纲、右侧属性的标题处可分别折叠；大纲内「页码」和「图层」也可点横条独立收起。刷新保留状态。在桌面视口可拖动大纲和属性栏靠画布的内边界来调整宽度；刷新或折叠后保留宽度偏好，窄视口沿用原布局。
+1. 单击画布文字对象即可在点击位置输入，拖动对象可移动位置，按 `Esc` 可退出文字编辑。在画布里选中文字后，按 `Ctrl/⌘+B` 可加粗，右侧「应用颜色」可修改该选区的颜色。粘贴使用纯文本。也可以从右侧属性修改字体、字号、字形、对齐、文字色。矩形支持像素圆角；形状支持独立填充、边框颜色和粗细（0 = 无边框）。点击色块打开颜色选择器，点「取色」吸取屏幕颜色；系统吸管不可用时，可点画布对象取样式色、点空白取背景。在左侧大纲、右侧属性的标题处可分别折叠；大纲内「页码」和「图层」也可点横条独立收起。刷新保留状态。在桌面视口可拖动大纲和属性栏靠画布的内边界来调整宽度；刷新或折叠后保留宽度偏好，窄视口沿用原布局。
 2. 修改会自动存为**当前浏览器本地草稿**，刷新可恢复；不会静默覆盖 HTML。点第二行工具栏的「写回源文件」审阅差异，确认后才原子写入，旧版备份在 `.runtime/history/`。草稿不能通过复制项目迁移；共享前请先写回，或导出。
 3. 源文件更新后，打开冲突页会先显示只读的磁盘最新版。横幅列出工作区、页名、草稿基准和当前磁盘版本。版本显示文件修改时间（按浏览器时区显示）和 SHA-256 的前 12 位，鼠标悬停可查看原始时间和完整哈希。未记录基准时间的旧草稿显示「时间未知」。点「处理版本冲突」可重新读取「查看最新源文件」或切换到「查看旧草稿」。切换会保留草稿，旧草稿可继续本地编辑，直接写回仍被阻止。「另存草稿副本」始终导出旧草稿的单页 HTML。「丢弃草稿…」会在二次确认并成功读取源文件后删除当前草稿。打开多个标签页时尽量不要同时编辑同一页；检测到本地草稿冲突会为当前标签页另存备用草稿，刷新同一标签页可找回。
 4. 「导出 HTML」输出当前所见版本的离线单页，内嵌字体、许可证，约 19 MB。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
@@ -220,7 +220,8 @@ npm run context -- review "<页面ID>"      # 确认该页源、叙事行及章�
 
 - [CSSWG Media Queries Level 5：`prefers-reduced-motion`](https://drafts.csswg.org/mediaqueries-5/#prefers-reduced-motion)：只在 `no-preference` 时启用短淡入；减少动态效果不改变审阅顺序或内容。
 
-- [GrapesJS Storage Manager](https://grapesjs.com/docs/modules/Storage.html)：借鉴“结构化编辑数据≠显示 HTML”，不依赖反解 DOM；本包把模型和投影收在一个页实体里，迁移不掉数据，不引入编辑器框架。
+- [GrapesJS Storage Manager](https://grapesjs.com/docs/modules/Storage.html)：借鉴“结构化编辑数据≠显示 HTML”，不依赖反解 DOM；本包把模型和投影收在一个页实体里。
+- [ProseMirror](https://prosemirror.net/docs/ref/) 提供画布内选区、输入和富文本编辑。工作台将文本和局部样式映射到 `slide-model`。
 - [HTTP If-Match（RFC 9110）](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match)：用强版本条件防止旧写覆盖新版本，而不是比较客户端时间。
 - [OpenCode 指令](https://opencode.ai/docs/instructions/)、[Codex 项目指令](https://developers.openai.com/codex/guides/agents-md)、[Claude Code 项目记忆](https://code.claude.com/docs/en/memory)：共用一份短 `AGENTS.md`；Claude Code 提供导入入口。ZCode 以显式文件提示兼容，不宣称其特定版本会自动发现规则。
 - [视觉标准、默认主题与字体资产](agents/design.md)。

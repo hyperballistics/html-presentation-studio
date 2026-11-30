@@ -16,7 +16,8 @@
     "history": "node tools/version.mjs",
     "context": "node tools/context-cli.mjs",
     "export": "node tools/export.mjs",
-    "test:browser": "node --test tools/browser.test.mjs"
+    "test:browser": "node --test tools/browser.test.mjs",
+    "build:editor": "node tools/bundle-editor.mjs"
   },
   "files": [
     ".gitignore",
@@ -34,6 +35,10 @@
     "workbench"
   ],
   "devDependencies": {
-    "playwright": "1.62.1"
+    "esbuild": "0.28.2",
+    "playwright": "1.62.1",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.0"
   }
 }
