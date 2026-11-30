@@ -474,16 +474,45 @@ function clearPageDrag() {
   delete pageDrag.handle.dataset.dragging;if(pageDrag.marker)delete pageDrag.marker.dataset.drop;
   pageDrag=null;
 }
-async function reorderPage(section,page,target,after) {
+function pageDropTarget(element,section,target,position) {
+  const valid=()=>!busy&&pageDrag&&pageDrag.page!==target&&
+    (target!==null||pageDrag.section!==section);
+  element.ondragover=e=>{
+    if(!valid())return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';
+    if(pageDrag.marker&&pageDrag.marker!==element)delete pageDrag.marker.dataset.drop;
+    pageDrag.marker=element;element.dataset.drop=position(e);
+  };
+  element.ondragleave=e=>{if(!element.contains(e.relatedTarget))delete element.dataset.drop;};
+  element.ondrop=e=>{
+    if(!valid())return;
+    e.preventDefault();const drag=pageDrag;clearPageDrag();
+    void reorderPage(drag.section,drag.page,section,target,position(e)!=='before');
+  };
+}
+async function reorderPage(section,page,targetSection,target,after) {
   if(busy||page===target)return;
   try {
-    await changeOutline({op:'move-page',section,page,target,after});drawOutline();
+    await changeOutline({op:'move-page',section,page,target_section:targetSection,target,after});
+    const destination=catalog.sections.find(s=>s.id===targetSection);
+    if(section!==targetSection&&page===model.id){
+      const file=destination.pages.find(p=>p.id===page).file;
+      if(source.absolute_file?.endsWith(source.file))source.absolute_file=source.absolute_file.slice(0,-source.file.length)+file;
+      source.file=file;source.context=destination.context;
+      $('file-path').textContent=source.absolute_file??file;
+      renderConflict();
+    }
+    drawOutline();
     const handle=$('outline').querySelector(`[data-page-grip="${page}"]`);
-    handle?.focus();handle?.closest('.page-row')?.scrollIntoView({block:'nearest',inline:'nearest'});
-    announce(`页面已移到第 ${pageList.findIndex(p=>p.id===page)+1} 页。`);
+    if(handle){
+      handle.closest('details').open=true;
+      handle.focus({preventScroll:true});
+      handle.closest('.page-row').scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    announce(`页面已移到「${destination.title}」，第 ${pageList.findIndex(p=>p.id===page)+1} 页。`);
   }catch(e){banner(e.message);}
 }
-function pageListItem(section,p,index,n) {
+function pageListItem(section,p,n) {
   const row=make('div','page-row'), b=make('button','page-select'), grip=make('button','page-grip','⠿');
   b.type=grip.type='button';b.dataset.page=p.id;grip.dataset.pageGrip=p.id;
   const thumb=make('span','thumb');thumb.setAttribute('aria-hidden','true');
@@ -492,13 +521,16 @@ function pageListItem(section,p,index,n) {
   if(p.id===model.id){b.setAttribute('aria-current','page');$('page-badge').textContent=n;}
   else lazyThumbs.observe(thumb);
   b.onclick=()=>{if(p.id!==model.id&&!busy)void openPage(p.id);};
-  grip.title='拖动排序';grip.draggable=section.pages.length>1;
-  grip.disabled=!grip.draggable;grip.setAttribute('aria-label',`调整页序：${p.title}`);
+  grip.title='拖动排序或移到其他分节';grip.draggable=pageList.length>1||catalog.sections.length>1;
+  grip.disabled=!grip.draggable;grip.setAttribute('aria-label',`移动页面：${p.title}`);
   grip.setAttribute('aria-keyshortcuts','Alt+ArrowUp Alt+ArrowDown');
   grip.onkeydown=e=>{
     const dir=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
-    const neighbor=section.pages[index+dir];if(!dir||!neighbor||!e.altKey||e.ctrlKey||e.metaKey)return;
-    e.preventDefault();void reorderPage(section.id,p.id,neighbor.id,dir>0);
+    if(!dir||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    const neighbor=pageList[pageList.findIndex(page=>page.id===p.id)+dir];
+    if(!neighbor)return;
+    const destination=catalog.sections.find(s=>s.pages.some(page=>page.id===neighbor.id));
+    e.preventDefault();void reorderPage(section.id,p.id,destination.id,neighbor.id,dir>0);
   };
   grip.ondragstart=e=>{
     if(busy){e.preventDefault();return;}
@@ -506,19 +538,10 @@ function pageListItem(section,p,index,n) {
     e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-html-studio-page',p.id);
   };
   grip.ondragend=clearPageDrag;
-  const after=e=>{const rect=row.getBoundingClientRect();return e.clientY>=rect.top+rect.height/2;};
-  const valid=()=>!busy&&pageDrag?.section===section.id&&pageDrag.page!==p.id;
-  row.ondragover=e=>{
-    if(!valid())return;
-    e.preventDefault();e.dataTransfer.dropEffect='move';
-    if(pageDrag.marker&&pageDrag.marker!==row)delete pageDrag.marker.dataset.drop;
-    pageDrag.marker=row;row.dataset.drop=after(e)?'after':'before';
-  };
-  row.ondragleave=e=>{if(!row.contains(e.relatedTarget))delete row.dataset.drop;};
-  row.ondrop=e=>{
-    if(!valid())return;
-    e.preventDefault();const {page}=pageDrag;clearPageDrag();void reorderPage(section.id,page,p.id,after(e));
-  };
+  pageDropTarget(row,section.id,p.id,e=>{
+    const {top,height}=row.getBoundingClientRect();
+    return e.clientY>=top+height/2?'after':'before';
+  });
   const remove=make('button','page-remove','×');remove.type='button';
   remove.disabled=pageList.length===1;remove.title=remove.disabled?'不能删除最后一页':'删除整页';
   remove.setAttribute('aria-label',`删除整页：${p.title}`);remove.setAttribute('aria-haspopup','dialog');
@@ -538,7 +561,8 @@ function drawOutline(focused=document.activeElement?.dataset.page) {
     const remember=open=>{if(detail.isConnected)try{localStorage.setItem(sectionKey(section.id),open?'open':'closed');}catch{}};
     summary.addEventListener('click',()=>remember(!detail.open));
     detail.addEventListener('toggle',()=>remember(detail.open));
-    detail.append(summary,...section.pages.map((p,index)=>pageListItem(section,p,index,String(++i).padStart(2,'0'))));
+    pageDropTarget(summary,section.id,null,()=> 'section');
+    detail.append(summary,...section.pages.map(p=>pageListItem(section,p,String(++i).padStart(2,'0'))));
     const controls=make('div','section-actions');
     for(const [op,label,icon] of [['add-page','新增页面','＋'],['rename-section','重命名分节','✎'],['remove-section','移除分节','−']]){
       const b=make('button','section-action',icon);b.type='button';b.title=label;b.setAttribute('aria-label',`${label}：${section.title}`);

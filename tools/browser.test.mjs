@@ -380,6 +380,48 @@ regression('text-style-without-range',async({open})=>{
 const third={...target,id:'p03-browser',title:'跳过本页'};
 const fourth={...target,id:'p04-browser',title:'末页'};
 const laterPages=[third,fourth,...Array.from({length:6},(_,i)=>({...target,id:`p${String(i+5).padStart(2,'0')}-browser`,title:`导航测试 ${i+5}`}))];
+regression('move-pages-across-sections-and-keep-the-current-draft',async({root,open})=>{
+  const page=await open();
+  const grip=id=>page.locator(`[data-page-grip="${id}"]`);
+  const row=id=>page.locator('.page-row').filter({has:grip(id)});
+  const order=section=>page.locator(`[data-section="${section}"] [data-page]`).evaluateAll(nodes=>nodes.map(n=>n.dataset.page));
+  await layer(page,'edge').click();
+  await el(page,'object-text').fill('跨节前保留的草稿');await el(page,'object-text').press('Tab');
+  const previous=await draft(page,first);
+  assert.ok(previous);
+  const destination=row(third.id);
+  await grip(first).dragTo(destination,{targetPosition:{x:12,y:5}});
+  await page.locator(`[data-section="02-export"] [data-page="${first}"][aria-current="page"]`).waitFor();
+  assert.deepEqual(await order('02-export'),[first,third.id,fourth.id]);
+  assert.deepEqual(await draft(page,first),previous);
+  assert.match(await el(page,'file-path').textContent(),new RegExp(`sections/02-export/pages/${first}.html$`));
+  await assert.rejects(saved(root,first),{code:'ENOENT'});
+  await el(page,'add-section').click();await el(page,'outline-name').fill('空分节');await el(page,'outline-submit').click();
+  const empty=page.locator('.section-tag').filter({hasText:'空分节'});
+  await empty.click();
+  await grip(second).dragTo(empty);
+  await page.locator('.page-section').filter({has:empty}).locator(`[data-page="${second}"]`).waitFor();
+  assert.deepEqual(await order(section),[]);
+  assert.equal(await page.locator('[aria-current="page"]').getAttribute('data-page'),first);
+  await grip(third.id).press('Alt+ArrowDown');
+  await page.waitForFunction(id=>[...document.querySelectorAll('[data-section="02-export"] [data-page]')].at(-1)?.dataset.page===id,third.id);
+  await grip(third.id).press('Alt+ArrowDown');
+  const movedSection=page.locator('.page-section').filter({has:empty});
+  await movedSection.locator(`[data-page="${third.id}"]`).waitFor();
+  await row(fourth.id).scrollIntoViewIfNeeded();
+  const {height}=await row(fourth.id).boundingBox();
+  await grip(third.id).dragTo(row(fourth.id),{targetPosition:{x:12,y:height-4}});
+  await page.waitForFunction(id=>[...document.querySelectorAll('[data-section="02-export"] [data-page]')].at(-1)?.dataset.page===id,third.id);
+  if(process.env.STUDIO_CROSS_SECTION_SCREENSHOT)await el(page,'left-panel').screenshot({path:process.env.STUDIO_CROSS_SECTION_SCREENSHOT});
+  await page.reload();
+  await page.locator(`[data-section="02-export"] [data-page="${first}"][aria-current="page"]`).waitFor();
+  assert.deepEqual(await draft(page,first),previous);
+  assert.equal(await el(page,'conflict-banner').isHidden(),true);
+  await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
+  const moved=readHTML(await readFile(join(root,'sections','02-export','pages',`${first}.html`),'utf8'),first);
+  assert.equal(moved.objects.find(o=>o.id==='edge').text,'跨节前保留的草稿');
+},{extraSection:[third,fourth]});
+
 regression('editor-page-navigation-follows-outline',async({open})=>{
   const page=await open();
   const thumbnail=id=>page.locator(`[data-page="${id}"]`);

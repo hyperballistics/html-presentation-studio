@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {mkdir,realpath,unlink} from 'node:fs/promises';
+import {link,mkdir,realpath,unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileState,publish} from './storage.mjs';
 import {parseStoryline} from './storyline.mjs';
@@ -36,7 +36,7 @@ async function writeOutline(workspace,match,body,explicitId) {
     const section=manifest.sections.find(s=>s.id===body?.section);
     if(!['add-section','rename-section','remove-section','add-page','move-page','remove-page'].includes(op))throw httpError(400,'大纲操作无效。');
     if(op!=='add-section'&&!section)throw httpError(404,'分节不存在。');
-    let title, added, removed, inheritedFormat, newSection, affected=section?.id;
+    let title, added, removed, relocated, inheritedFormat, newSection, affected=section?.id;
     if(['add-section','rename-section','add-page'].includes(op)){
       title=typeof body.title==='string'?body.title.trim():'';
       if(!title||title.length>80||/[\x00-\x1f\x7f]/.test(title))throw httpError(400,'名称须为 1–80 字，不能换行。');
@@ -73,12 +73,24 @@ async function writeOutline(workspace,match,body,explicitId) {
         section.pages.splice(index,1);break;
       }
       case 'move-page': {
-        const from=section.pages.findIndex(p=>p.id===body.page), to=section.pages.findIndex(p=>p.id===body.target);
-        if(from<0||to<0||typeof body.after!=='boolean')throw httpError(400,'只支持在同一分节内拖动页面。');
+        const destination=body.target_section===undefined?section:manifest.sections.find(s=>s.id===body.target_section);
+        if(!destination)throw httpError(404,'目标分节不存在。');
+        const from=section.pages.findIndex(p=>p.id===body.page);
+        const append=body.target===null;
+        const to=append?destination.pages.length:destination.pages.findIndex(p=>p.id===body.target);
+        if(from<0||to<0||typeof body.after!=='boolean')throw httpError(400,'页面或插入位置无效。');
         affected=body.page;
-        const index=to+Number(body.after)-Number(from<to);
-        if(from===to||index===from)return {workspace:ws,affected};
-        const [page]=section.pages.splice(from,1);section.pages.splice(index,0,page);break;
+        const sameSection=destination===section;
+        const index=to+Number(!append&&body.after)-Number(sameSection&&from<to);
+        if(sameSection&&(body.page===body.target||index===from))return {workspace:ws,affected};
+        const [page]=section.pages.splice(from,1);
+        if(!sameSection){
+          const sectionDir=resolve(ws.root,'sections',destination.id);
+          const pagesDir=resolve(sectionDir,'pages');
+          page.file=`sections/${destination.id}/pages/${page.id}.html`;
+          relocated={source:await ws.read(page.id),sectionDir,pagesDir,target:resolve(ws.root,page.file)};
+        }
+        destination.pages.splice(index,0,page);break;
       }
     }
     const history=await ws.runtime('history');
@@ -106,22 +118,45 @@ async function writeOutline(workspace,match,body,explicitId) {
       await publish(target,html,{immutable:true});
       if((await fileState(target))?.text!==html)throw conflict();
     }
-    if(removed)await ws.backup(removed);
-    if(nextStory!==undefined)await publish(storylinePath,nextStory,{expected:story,onConflict:conflict});
+    const oldPage=removed??relocated?.source;
+    if(oldPage)await ws.backup(oldPage);
+    const checkFile=async(path,html)=>{
+      if(await realpath(path)!==path||(await fileState(path))?.text!==html)throw conflict();
+    };
     const nextManifest=JSON.stringify(manifest,null,2)+'\n';
-    let manifestPublished=false;
+    let targetLinked=false, storyPublished=false, manifestPublished=false;
     try {
+      if(relocated){
+        const {sectionDir,pagesDir,target,source}=relocated;
+        if(await realpath(sectionDir)!==sectionDir)throw httpError(409,'目标分节目录已变化。');
+        await mkdir(pagesDir,{recursive:true});
+        if(await realpath(pagesDir)!==pagesDir)throw httpError(409,'目标页面目录已变化。');
+        await checkFile(source.page.full,source.html);
+        // Publish the same inode without replacing an existing destination or changing the source timestamp.
+        try{await link(source.page.full,target);}
+        catch(e){if(e.code==='EEXIST')throw httpError(409,'目标分节已有同名文件，未移动页面。');throw e;}
+        targetLinked=true;
+        await checkFile(target,source.html);
+      }
+      if(nextStory!==undefined){
+        await publish(storylinePath,nextStory,{expected:story,onConflict:conflict});
+        storyPublished=true;
+      }
       await publish(ws.manifestPath,nextManifest,{expected:ws.manifestText,onConflict:conflict});
       manifestPublished=true;
-      // Unregister before unlinking: an interruption may leave an orphan, never a missing registered page.
-      if(removed){
-        const {full}=removed.page;
-        if(await realpath(full)!==full||(await fileState(full))?.text!==removed.html)throw conflict();
-        await unlink(full);
+      // Retain the original path until the new registration is durable.
+      if(oldPage){
+        if(relocated)await checkFile(relocated.target,oldPage.html);
+        await checkFile(oldPage.page.full,oldPage.html);
+        await unlink(oldPage.page.full);
       }
     }catch(e){
       if(manifestPublished)await publish(ws.manifestPath,ws.manifestText,{expected:nextManifest,onConflict:conflict});
-      if(nextStory!==undefined)await publish(storylinePath,story,{expected:nextStory,onConflict:conflict});
+      if(storyPublished)await publish(storylinePath,story,{expected:nextStory,onConflict:conflict});
+      if(targetLinked){
+        await checkFile(relocated.target,oldPage.html);
+        await unlink(relocated.target);
+      }
       throw e;
     }
     const next=await openWorkspace(ws.root);
