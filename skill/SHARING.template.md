@@ -10,6 +10,7 @@ html-presentation-studio/
 ├── SHARING.md
 ├── agents/openai.yaml
 ├── references/
+│   ├── elite-business-style.md
 │   ├── new-workspace.md
 │   ├── operations.md
 │   └── verification.md
@@ -53,6 +54,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 1. Codex sees only the Skill name and description.
 2. When selected, it loads only `SKILL.md` for routing and invariants.
 3. It reads one task reference only when that task occurs:
+   - `elite-business-style.md` for executive-facing Chinese presentation copy;
    - `new-workspace.md` for creating a workspace;
    - `operations.md` for unresolved command or lifecycle questions;
    - `verification.md` for visual or export checks.

@@ -13,6 +13,7 @@ This skill uses a portable local workspace as the content authority. Do not load
 
 - **Create a new workspace:** read `references/new-workspace.md`, then copy the bundled template into a task-owned directory. Do not edit the skill's source copy.
 - **Edit, review, or export an existing workspace:** read the target workspace's `AGENTS.md` first, then only the files it points to for that task.
+- **Executive-facing Chinese presentation copy:** when drafting or revising slide titles, narratives, proposals, or speaker notes for executives, decision-makers, or clients, read `references/elite-business-style.md`. Follow the target workspace’s content and review rules.
 - **Agent-mediated object edits:** read the target workspace's `agents/protocol.md` and the specified request receipt. Do not scan the whole project or apply writeback without human approval.
 - **Cross-page handoff or narrative drift:** use the target workspace’s context check when supported. Read generated page facts only if needed; use `STORYLINE.md` for author intent and the target page for written-back content. Do not mark someone else’s narrative as reviewed.
 - **Browser or layout verification:** read `references/verification.md` only when UI, layout, interaction, or export output must be checked visually.
