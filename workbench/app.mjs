@@ -1,5 +1,5 @@
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,rasterImageCSS,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
-import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection} from './selection.mjs';
+import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,moveGuides} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
 const symbols={text:'T',rect:'□',ellipse:'○',arrow:'↗'};
@@ -290,6 +290,7 @@ function layers() {
   const {layer,grip}=document.activeElement?.dataset||{};
   const memberships=new Map();
   (model.groups??[]).forEach((members,i)=>members.forEach(id=>memberships.set(id,i+1)));
+  const shownGroups=new Set();
   layerList.replaceChildren(...[...model.objects].reverse().map(o=>{
     const li=make('li','layer-row'), b=make('button','layer-select'); b.type='button'; b.dataset.layer=o.id;li.dataset.row=o.id;
     b.setAttribute('aria-pressed',String(selection.has(o.id))); b.title=o.id;
@@ -297,7 +298,13 @@ function layers() {
     const name=o.type==='arrow'?'箭头 · '+o.id.slice(6,14):o.text.split('\n')[0]||o.id;
     const label=make('span','layer-name',name);label.title=name;
     b.append(glyph,label);
-    if(memberships.has(o.id)){const mark=make('span','layer-group-mark',`G${memberships.get(o.id)}`);mark.setAttribute('aria-label',`组合 ${memberships.get(o.id)}`);b.append(mark);}
+    const membership=memberships.get(o.id);
+    if(membership){
+      li.dataset.group=membership;
+      li.toggleAttribute('data-group-start',!shownGroups.has(membership));shownGroups.add(membership);
+      const mark=make('span','layer-group-mark',`组 ${membership}`);
+      b.append(mark);
+    }
     b.onclick=e=>selectObject(o.id,modifier(e));
     const handle=make('button','layer-grip');handle.type='button';handle.dataset.grip=o.id;
     handle.title='拖动排序';handle.setAttribute('aria-label',`调整图层顺序：${name}`);handle.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
@@ -368,13 +375,16 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])layerList.a
   if(layerDrag?.pointer===e.pointerId)finishLayerDrag(type==='pointerup');
 });
 function renderThumb(thumb,page) {
-  const {w,h}=pageSize(page.format), slide=populate(make('div','slide'),false,page,false);
-  thumb.style.aspectRatio=`${w} / ${h}`;
-  // Keep portrait thumbnails usable in the narrow outline without distorting the page.
-  thumb.style.maxWidth=w<h?`${156*w/h}px`:'';
+  const slide=populate(make('div','slide'),false,page,false);
   thumb.replaceChildren(slide);scaleThumb(thumb,slide);
 }
-function scaleThumb(thumb,slide){slide.style.transform=`scale(${thumb.clientWidth/parseFloat(slide.style.width)})`;}
+function scaleThumb(thumb,slide){
+  // Fit inside a stable slot so lazy previews cannot move the current row.
+  const w=parseFloat(slide.style.width), h=parseFloat(slide.style.height);
+  const scale=Math.min(thumb.clientWidth/w,thumb.clientHeight/h);
+  const x=(thumb.clientWidth-w*scale)/2, y=(thumb.clientHeight-h*scale)/2;
+  slide.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+}
 function refreshThumb() {
   const thumb=$('outline').querySelector('[aria-current] .thumb');
   if(thumb)renderThumb(thumb,visiblePage());
@@ -515,8 +525,8 @@ function pageListItem(section,p,index,n) {
   remove.onclick=()=>outlineDialog('remove-page',section,p);
   row.append(b,grip,remove);return row;
 }
-function drawOutline() {
-  let i=0; const out=$('outline'), focused=document.activeElement?.dataset.page;
+function drawOutline(focused=document.activeElement?.dataset.page) {
+  let i=0; const out=$('outline');
   const expanded=new Map([...out.querySelectorAll('[data-section]')].map(row=>[row.dataset.section,row.querySelector('details').open]));
   lazyThumbs.disconnect();out.replaceChildren();
   for(const section of catalog.sections) {
@@ -540,14 +550,35 @@ function drawOutline() {
   $('page-count').textContent=String(i).padStart(2,'0');refreshThumb();
   if(focused)out.querySelector(`[data-page="${focused}"]`)?.focus({preventScroll:true});
 }
+function revealCurrentPage(focus=false) {
+  const panel=$('left-content'), outline=$('outline');
+  if(panel.hidden||!$('page-group').open)return;
+  const current=outline.querySelector('[aria-current=page]');
+  if(!current)return;
+  current.closest('details').open=true;
+  if(focus)current.focus({preventScroll:true});
+  const row=current.closest('.page-row');
+  // The thumbnail list itself also scrolls on narrow screens. Never scroll the document.
+  for(const container of [outline,panel]){
+    if(container.scrollHeight<=container.clientHeight)continue;
+    const {top,bottom}=row.getBoundingClientRect();
+    const start=container.getBoundingClientRect().top+container.clientTop, end=start+container.clientHeight;
+    if(top<start&&bottom<end)container.scrollTop+=top-start;
+    else if(bottom>end&&top>start)container.scrollTop+=bottom-end;
+  }
+}
 function inspector(skip) {
   const items=selectedItems(), o=active(), first=items[0], arrow=o?.type==='arrow', multiple=items.length>1;
   const allArrows=items.length>0&&items.every(item=>item.type==='arrow');
   const allBoxes=items.length>0&&items.every(item=>item.type!=='arrow');
-  const whole=multiple&&sameGroup();
+  const whole=multiple&&sameGroup(), includesImage=items.some(item=>item.image);
+  const focused=document.activeElement;
   $('object-fields').hidden=!allBoxes;$('page-fields').hidden=!!items.length;$('arrow-fields').hidden=!allArrows;
   $('selection-fields').hidden=!multiple;$('object-geometry').hidden=multiple;$('object-text').hidden=multiple;$('object-href-row').hidden=multiple||o?.type!=='text';
-  $('object-text-title').textContent=o?.image?'图片替代文本':'文本';
+  $('text-properties').hidden=multiple&&includesImage;
+  $('text-typography').hidden=includesImage;
+  $('object-color-field').hidden=includesImage;
+  $('object-text-title').textContent=multiple?'文字样式':o?.image?'图片替代文本':'文本';
   $('object-text').setAttribute('aria-label',o?.image?'图片替代文本':'对象文本');
   $('radius-row').hidden=items.some(item=>item.type==='ellipse');
   for(const k of ends)$(`${k}-fields`).hidden=multiple;
@@ -558,6 +589,9 @@ function inspector(skip) {
       field.disabled=(key==='w'||key==='h')&&!bounds[key];
     }
   }
+  $('animation-title').textContent=items.length?'点击动画':'页面切换';
+  $('page-animation-fields').hidden=!!items.length;
+  $('object-animation-fields').hidden=!items.length;
   $('page-effect').value=model.transition??'';
   const cues=(model.clickReveal??[]).map(revealStep);
   const order=cues.findIndex(c=>c.ids.length===items.length&&c.ids.every(id=>selection.has(id)));
@@ -565,7 +599,7 @@ function inspector(skip) {
   $('object-effect').value=order>=0?cues[order].effect:cues.some(c=>c.ids.some(id=>selection.has(id)))?'mixed':'';
   $('reveal-order').hidden=order<0;
   $('reveal-order').textContent=order>=0?`${order+1} / ${cues.length}`:'';
-  $('object-name').textContent=multiple?(whole?'组合':'多选'):o?{text:'文本对象',rect:'矩形',ellipse:'圆形',arrow:'箭头'}[o.type]:'页面';
+  $('object-name').textContent=multiple?(whole?'组合':'多选'):o?.image?'图片':o?{text:'文本对象',rect:'矩形',ellipse:'圆形',arrow:'箭头'}[o.type]:'页面';
   $('object-type').textContent=multiple?'▧':o?symbols[o.type]:'▤';
   $('object-id').textContent=multiple?`${items.length} 个对象`:o?.id||model.id;
   if(skip!==$('swatch-background')) $('swatch-background').value=model.background;
@@ -596,7 +630,7 @@ function inspector(skip) {
     $('transparent').indeterminate=allBoxes&&!$('transparent').checked&&items.some(item=>item.fill==='transparent');
     hasMixed||=$('transparent').indeterminate;
     if(arrow)endFields(o);
-    if(allBoxes)for(const b of toggles){
+    if(allBoxes&&!includesImage)for(const b of toggles){
       const k=b.dataset.toggle,mixed=items.some(item=>item[k]!==first[k]);
       b.setAttribute('aria-pressed',mixed?'mixed':String(first[k]));hasMixed||=mixed;
     }
@@ -605,8 +639,8 @@ function inspector(skip) {
   $('mixed-style').hidden=!hasMixed;
   toolDisabled('group-selection',!multiple||whole);
   toolDisabled('ungroup-selection',!selectedGroups().length);
-  $('align-fields').hidden=!multiple;
-  $('align-fields').disabled=!multiple||alignmentUnits(model,selection).length<2;
+  updateAlignmentControls();
+  if($('properties').contains(focused)&&focused.closest('[hidden]'))$('toggle-right').focus({preventScroll:true});
   toolDisabled('duplicate',!items.length);toolDisabled('copy-objects',!items.length);
   toolDisabled('paste-objects',!objectClipboardEntry);toolDisabled('delete',!items.length);
   const objects=model.objects;
@@ -834,14 +868,17 @@ async function openPage(id,{discardDraft=false,selectDefault=true}={}) {
       cached=localStorage.getItem(storageKey);
       if(cached){draft=JSON.parse(cached);validate(draft.model,id);}
     } catch {draft=null;storageOK=false;}
+    const changingPage=model?.id!==id;
+    const followFocus=changingPage&&model&&document.activeElement?.dataset.page===model.id;
     source=result; draftBase=draft?.base||result.revision; model=draft?.model||result.model; forked=storageKey!==key;
     draftBaseTime=draft?.base_modified_at??(draftBase===result.revision?result.modified_at:undefined);
     stale=!!draft&&draft.base!==source.revision&&dirty(); history=[];future=[];group='';sampling=null;
     previewSource=stale; diskRevisionKnown=true;
     select(!previewSource&&selectDefault&&model.objects.length?[model.objects.find(o=>o.id==='hero-title')?.id||model.objects[0].id]:[],false);
     banner();
-    $('stage').scrollTo(0,0);drawOutline();renderPageVersion();
+    $('stage').scrollTo(0,0);drawOutline(followFocus?null:undefined);renderPageVersion();
     for(const id of ['workspace','top-actions','ribbon']) $(id).inert=false;
+    if(changingPage)revealCurrentPage(followFocus);
     return true;
   } catch(e) {
     if(discardDraft)$('discard-status').textContent=`未能载入最新源文件，草稿仍保留。${e.message}`;
@@ -881,12 +918,24 @@ function groupSelection(makeGroup){
   announce(makeGroup?`已组合 ${selection.size} 个对象。`:'已取消组合。');
 }
 action('group-selection',()=>groupSelection(true));action('ungroup-selection',()=>groupSelection(false));
+const alignTarget=$('align-target'), alignOptions=$('align-options');
+function updateAlignmentControls(){
+  const toPage=alignTarget.value==='page';
+  const asUnits=alignmentUnits(model,selection,{splitSingleGroup:false}).length;
+  const canAlign=toPage?asUnits>0:alignmentUnits(model,selection).length>=2;
+  $('align-properties').hidden=!selection.size;
+  $('align-fields').disabled=previewSource;
+  for(const b of alignOptions.querySelectorAll('[data-align]'))b.disabled=!canAlign;
+  for(const b of alignOptions.querySelectorAll('[data-distribute]'))b.disabled=asUnits<3;
+}
+on('align-target','change',updateAlignmentControls);
 on('align-options','click',e=>{
-  const button=e.target.closest('button[data-align]');
-  if(!button||busy||pointer)return;
-  const objects=alignSelection(model,selection,button.dataset.align);
+  const button=e.target.closest('button[data-align],button[data-distribute]');
+  if(!button||button.disabled||busy||pointer||previewSource)return;
+  const axis=button.dataset.distribute;
+  const objects=axis?distributeSelection(model,selection,axis):alignSelection(model,selection,button.dataset.align,alignTarget.value);
   if(objects!==model.objects){commit({...model,objects});announce(`已${button.textContent}。`);}
-  else announce('对象已对齐。');
+  else announce(axis?'未移动：间距已相等或两端之间没有足够空间。':'对象已对齐。');
 });
 action('undo',()=>timeTravel(history,future));action('redo',()=>timeTravel(future,history));
 for(const type of ['text','rect','ellipse','arrow'])action(`add-${type}`,()=>insert(type));
@@ -1034,6 +1083,7 @@ function setPanel(side,open,persistPreference=true) {
   b.setAttribute('aria-expanded',String(open));b.title=(open?'收起':'展开')+(side==='left'?'大纲':'属性');b.setAttribute('aria-label',b.title);
   if(persistPreference)try{localStorage.setItem(panelKey(side),open?'open':'closed');}catch{}
   layoutPanels();
+  if(side==='left'&&open)revealCurrentPage();
 }
 for(const side of ['left','right'])action(`toggle-${side}`,()=>setPanel(side,$(`toggle-${side}`).getAttribute('aria-expanded')==='false'));
 function restoreOutlineSections() {
@@ -1042,6 +1092,19 @@ function restoreOutlineSections() {
     try{group.open=localStorage.getItem(key)!=='closed';}catch{}
     group.addEventListener('toggle',()=>{
       if(!group.open&&section==='layer-group')finishLayerDrag(false);
+      if(group.open&&section==='page-group')revealCurrentPage();
+      try{localStorage.setItem(key,group.open?'open':'closed');}catch{}
+    });
+  }
+}
+function restorePropertyGroups() {
+  for(const group of $('properties').querySelectorAll('.property-group')){
+    const key=panelKey(`properties:${group.id}`);
+    try{
+      const saved=localStorage.getItem(key);
+      if(saved==='open'||saved==='closed')group.open=saved==='open';
+    }catch{}
+    group.addEventListener('toggle',()=>{
       try{localStorage.setItem(key,group.open?'open':'closed');}catch{}
     });
   }
@@ -1136,6 +1199,19 @@ on('stage','pointerdown',e=>{
   }
   slide.setPointerCapture(e.pointerId);
 });
+function drawMoveGuides(slide,p){
+  const positions=moveGuides({...model,objects:p.objects},selection,5/editorScale);
+  p.guides??={};
+  for(const [axis,position] of [['x','left'],['y','top']]){
+    if(positions[axis]===undefined){p.guides[axis]?.remove();continue;}
+    if(!p.guides[axis]){
+      const guide=make('span','move-guide');guide.dataset.axis=axis;guide.setAttribute('aria-hidden','true');
+      p.guides[axis]=guide;
+    }
+    const guide=p.guides[axis];guide.style[position]=`${positions[axis]}px`;
+    if(!guide.isConnected)slide.append(guide);
+  }
+}
 function marqueeRects(start,{x,y}){
   const {left,top}=$('slide').getBoundingClientRect();
   return {
@@ -1170,6 +1246,7 @@ on('slide','pointermove',e=>{
     const diagonal=rect.w**2+rect.h**2;
     const change=mode==='resize'?{ratio:diagonal?1+(dx*rect.w+dy*rect.h)/diagonal:1}:{dx,dy};
     p.objects=transformSelection(model.objects,selection,change,rect,canvasSize());
+    if(mode==='move')drawMoveGuides(slide,p);
   }
   if(!end){
     for(const item of p.objects)if(item.type!=='arrow'&&selection.has(item.id)){
@@ -1187,6 +1264,7 @@ function finishPointer(e,keep){
   pointer=null;
   const slide=$('slide');
   if(slide.hasPointerCapture(p.id))slide.releasePointerCapture(p.id);
+  for(const guide of Object.values(p.guides??{}))guide.remove();
   if(p.mode==='marquee'){
     p.overlay?.remove();
     if(!keep)return;
@@ -1285,8 +1363,11 @@ document.addEventListener('keydown',e=>{
     objectClipboardEntry&&canUseObjectClipboard(e)){
     e.preventDefault();pasteCopiedObjects();return;
   }
-  if(!canEditObjects(e)||e.altKey)return;
+  const pageControl=e.target instanceof Element&&e.target.matches('.page-select,#edit-prev-page,#edit-next-page');
+  const objectKeys=canEditObjects(e);
+  if(e.altKey||(!objectKeys&&!(pageControl&&!selection.size&&canUseObjectActions(e))))return;
   if(e.metaKey||e.ctrlKey){
+    if(!objectKeys)return;
     if(e.key.toLowerCase()==='a'){e.preventDefault();select(model.objects.map(o=>o.id));}
     if(e.key.toLowerCase()==='g'){e.preventDefault();groupSelection(!e.shiftKey);}
     return;
@@ -1366,16 +1447,35 @@ function addPageRanges(ids,range,pages){
     for(let n=start;n<=end;n++)ids.add(pages[n-1].id);
   }
 }
+function compactPageNumbers(numbers){
+  const ranges=[];
+  for(const n of numbers){
+    const last=ranges.at(-1);
+    if(last?.[1]===n-1)last[1]=n;else ranges.push([n,n]);
+  }
+  return ranges.map(([start,end])=>start===end?start:`${start}–${end}`).join('、');
+}
 function chooseExportScope(){
   const dialog=$('select-export-dialog'), list=$('select-export-pages');
   const range=$('select-export-range'), format=$('select-export-format');
   const summary=$('select-export-summary'), next=$('select-export-next');
+  const numbers=$('select-export-numbers'), draftNotice=$('select-export-drafts');
   const pages=pageList, manifestRevision=catalog.manifest_revision;
-  const checks=new Map(), groups=[];
+  const checks=new Map(), groups=[], ordinals=new Map();
+  // Keep the reviewed draft snapshots through the destination chooser, even if another tab edits them.
+  const snapshots=new Map(), draftIds=new Set();
+  for(const {id} of pages){
+    const current=id===model.id;
+    const snapshot=current?visiblePage():storedPageDraft(id);
+    if(snapshot)snapshots.set(id,snapshot);
+    if(current?!previewSource&&dirty():!!snapshot)draftIds.add(id);
+  }
   let pageNumber=0, scope;
-  const checkbox=(parent,classes,text)=>{
+  const checkbox=(parent,classes,text,usesDraft=false)=>{
     const label=make('label',classes), input=make('input');input.type='checkbox';
-    label.append(input,make('span','',text));parent.append(label);return input;
+    label.append(input,make('span','',text));
+    if(usesDraft)label.append(make('span','export-draft-badge','草稿'));
+    parent.append(label);return input;
   };
   list.replaceChildren();range.value='';format.value='pdf';
   for(const section of catalog.sections){
@@ -1383,8 +1483,9 @@ function chooseExportScope(){
     group.append(legend);list.append(group);
     const sectionCheck=checkbox(group,'export-scope-section',`${section.title}（${section.pages.length} 页）`);
     const pageChecks=section.pages.map(page=>{
-      const input=checkbox(group,'export-scope-page',`${++pageNumber}. ${page.id===model.id?model.title:page.title}`);
-      checks.set(page.id,input);return input;
+      const {id,title}=page;ordinals.set(id,++pageNumber);
+      const input=checkbox(group,'export-scope-page',`${pageNumber}. ${snapshots.get(id)?.title??title}`,draftIds.has(id));
+      checks.set(id,input);return input;
     });
     sectionCheck.disabled=!pageChecks.length;
     sectionCheck.onchange=()=>{for(const input of pageChecks)input.checked=sectionCheck.checked;};
@@ -1409,10 +1510,16 @@ function chooseExportScope(){
       else {
         const kind=outputFormat==='pdf'?'一个 PDF':'一个离线 HTML';
         message=`将按大纲顺序导出 ${selected.length} 页，生成${kind}。`;
-        scope={format:outputFormat,pages:selected,manifestRevision};
+        scope={format:outputFormat,pages:selected,manifestRevision,snapshots,draftIds};
       }
     }
     summary.textContent=message;summary.toggleAttribute('data-invalid',invalid);
+    numbers.hidden=draftNotice.hidden=!scope;
+    const selectedNumbers=scope?.pages.map(({id})=>ordinals.get(id))??[];
+    const draftNumbers=scope?.pages.filter(({id})=>draftIds.has(id)).map(({id})=>ordinals.get(id))??[];
+    numbers.textContent=scope?`最终页码：${compactPageNumbers(selectedNumbers)}`:'';
+    draftNotice.textContent=!scope?'':draftNumbers.length?`使用浏览器草稿：第 ${compactPageNumbers(draftNumbers)} 页`:'不使用浏览器草稿';
+    draftNotice.toggleAttribute('data-has-drafts',draftNumbers.length>0);
     range.setAttribute('aria-invalid',String(rangeInvalid));next.disabled=!scope;
   }
   function selectOnly(id){
@@ -1470,14 +1577,19 @@ function syncPlayer() {
   $('play-index').textContent=`${playIndex+1} / ${pageList.length}`;
   $('prev-page').disabled=playIndex===0;$('next-page').disabled=playIndex===pageList.length-1;
 }
+function storedPageDraft(id){
+  try {
+    const draft=JSON.parse(localStorage.getItem(tabDraftKey(draftKey(id))));
+    if(draft)return validate(draft.model,id);
+  } catch { /* A corrupt or inaccessible browser draft must not prevent reading the saved page. */ }
+  return null;
+}
 async function pageSnapshot(id) {
   if(id===model.id)return visiblePage();
-  let draft;
-  try {
-    draft=JSON.parse(localStorage.getItem(tabDraftKey(draftKey(id))));
-    if(draft) return validate(draft.model,id);
-  } catch { /* A corrupt or inaccessible browser draft must not prevent reading the saved page. */ }
-  return (await api(endpoint(id))).model;
+  return storedPageDraft(id)??(await api(endpoint(id))).model;
+}
+async function reviewedExportPage(scope,id){
+  return scope.snapshots.get(id)??(await api(endpoint(id))).model;
 }
 let pendingReveals=[];
 function showReveals(){
@@ -1572,8 +1684,9 @@ async function printPDF(pages) {
   await document.fonts.ready;window.print();
 }
 window.addEventListener('afterprint',()=>{document.body.classList.remove('printing');printDeck.replaceChildren();printStyle.textContent='';});
-async function exportPages(format,pages,filename,destination,manifestRevision){
-  const models=await Promise.all(pages.map(p=>pageSnapshot(p.id)));
+async function exportPages(format,pages,filename,destination,scope){
+  const manifestRevision=scope?.manifestRevision;
+  const models=await Promise.all(pages.map(({id})=>scope?reviewedExportPage(scope,id):pageSnapshot(id)));
   const viaRoot=destination.choice==='root';
   if(format==='html'&&!viaRoot){
     const assets=await embedFonts();
@@ -1600,9 +1713,9 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
       if(!scope)return;
       format=scope.format;
     }
-    if(format==='html'&&(!scope||scope.pages.length===1))snapshot=conflictCopy?model:await pageSnapshot(scope?.pages[0].id??model.id);
+    if(format==='html'&&(!scope||scope.pages.length===1))snapshot=conflictCopy?model:scope?await reviewedExportPage(scope,scope.pages[0].id):await pageSnapshot(model.id);
     const stem=catalog.title.replace(/[\\/:*?"<>|]/g,'-').slice(0,100)||'slides';
-    filename=snapshot?`${snapshot.id}${snapshot===model&&dirty()?'-draft':''}.html`:
+    filename=snapshot?`${snapshot.id}${(scope?scope.draftIds.has(snapshot.id):snapshot===model&&dirty())?'-draft':''}.html`:
       `${stem}${scope?'-选页':''}.${format}`;
     destination=await chooseExportDestination(format,filename);
   }catch(e){banner(e.message);return;}
@@ -1614,8 +1727,9 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
   for(const button of buttons)button.disabled=true;
   if(player.hidden)status(`正在导出 ${label}…`);else playStatus(`正在导出 ${label}…`,'pdf');
   try{
+    if(scope&&(await api('/api/manifest')).manifest_revision!==scope.manifestRevision)throw new Error('大纲已更新，请刷新工作台后重选导出范围。');
     const file=snapshot?await exportHTML(snapshot,filename,destination):
-      await exportPages(format,scope?.pages??pageList,filename,destination,scope?.manifestRevision);
+      await exportPages(format,scope?.pages??pageList,filename,destination,scope);
     if(file)exportLocation(`已保存 ${label}`,file);
     if(!player.hidden)playStatus(file?`已保存 ${label} · ${file}`:'','pdf');
     announce(file?`已保存 ${label}。`:`${label} 导出已提交。`);
@@ -1764,5 +1878,6 @@ try {
     setPanel(side,open,false);
   }
   restoreOutlineSections();
+  restorePropertyGroups();
   await openPage(pageList[0].id);
 } catch(e) {banner(e.message);}

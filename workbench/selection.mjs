@@ -12,35 +12,77 @@ export function selectionBounds(objects,ids){
   return {x,y,w:Math.max(...selected.map(r=>r.x+r.w))-x,h:Math.max(...selected.map(r=>r.y+r.h))-y};
 }
 
-// Existing groups move as units unless the selection consists of exactly one group.
-export function alignmentUnits(model,ids){
+// Selected-object alignment keeps its legacy behavior of aligning members within a lone group.
+export function alignmentUnits(model,ids,{splitSingleGroup=true}={}){
   const groups=(model.groups??[]).filter(g=>g.every(id=>ids.has(id)));
-  const units=groups.length===1&&groups[0].length===ids.size?[]:groups.map(g=>new Set(g));
+  const units=splitSingleGroup&&groups.length===1&&groups[0].length===ids.size?[]:groups.map(g=>new Set(g));
   const grouped=new Set(units.flatMap(unit=>[...unit]));
   for(const id of ids)if(!grouped.has(id))units.push(new Set([id]));
   return units.map(unit=>new Set(model.objects.filter(o=>unit.has(o.id)&&
     (o.type!=='arrow'||[o.from,o.to].every(p=>!p.target||unit.has(p.target)))).map(o=>o.id))).filter(unit=>unit.size);
 }
 const alignment={left:['x','w',0],center:['x','w',.5],right:['x','w',1],top:['y','h',0],middle:['y','h',.5],bottom:['y','h',1]};
-export function alignSelection(model,ids,mode){
-  if(!Object.hasOwn(alignment,mode))return model.objects;
-  const units=alignmentUnits(model,ids);
-  if(units.length<2)return model.objects;
+export function alignSelection(model,ids,mode,target='selection'){
+  if(!Object.hasOwn(alignment,mode)||!['page','selection'].includes(target))return model.objects;
+  const toPage=target==='page', units=alignmentUnits(model,ids,{splitSingleGroup:!toPage});
+  if(units.length<(toPage?1:2))return model.objects;
   const [axis,size,ratio]=alignment[mode];
   const frames=units.map(unit=>selectionBounds(model.objects,unit));
-  const start=Math.min(...frames.map(r=>r[axis])), end=Math.max(...frames.map(r=>r[axis]+r[size]));
-  const moves=new Map();
-  units.forEach((unit,i)=>{
-    const r=frames[i], delta=Math.round(start+(end-start-r[size])*ratio-r[axis]);
-    if(delta)for(const id of unit)moves.set(id,delta);
+  const start=toPage?0:Math.min(...frames.map(r=>r[axis]));
+  const end=toPage?pageSize(model.format)[size]:Math.max(...frames.map(r=>r[axis]+r[size]));
+  const offsets=frames.map(r=>Math.round(start+(end-start-r[size])*ratio-r[axis]));
+  return moveUnits(model.objects,axis,units,offsets);
+}
+
+export function distributeSelection(model,ids,axis){
+  if(axis!=='x'&&axis!=='y')return model.objects;
+  const units=alignmentUnits(model,ids,{splitSingleGroup:false});
+  if(units.length<3)return model.objects;
+  const size=axis==='x'?'w':'h';
+  const items=units.map(unit=>({unit, ...selectionBounds(model.objects,unit)}))
+    .sort((a,b)=>a[axis]-b[axis]||a[size]-b[size]);
+  const start=items[0][axis], last=items.at(-1), end=last[axis]+last[size];
+  const total=items.reduce((sum,item)=>sum+item[size],0);
+  if(end-start<total||items.some(item=>item[axis]+item[size]>end))return model.objects;
+  const gap=(end-start-total)/(items.length-1);
+  let cursor=start;
+  const offsets=items.map((item,i)=>{
+    const delta=i===0||i===items.length-1?0:Math.round(cursor)-item[axis];
+    cursor+=item[size]+gap;
+    return delta;
   });
+  return moveUnits(model.objects,axis,items.map(item=>item.unit),offsets);
+}
+
+function moveUnits(objects,axis,units,offsets){
+  const moves=new Map();
+  units.forEach((unit,i)=>{if(offsets[i])for(const id of unit)moves.set(id,offsets[i]);});
   const move=(p,delta)=>({...p,[axis]:p[axis]+delta});
-  return moves.size?model.objects.map(o=>{
+  return moves.size?objects.map(o=>{
     const delta=moves.get(o.id);
     if(!delta)return o;
     if(o.type!=='arrow')return move(o,delta);
     return {...o,from:o.from.target?o.from:move(o.from,delta),to:o.to.target?o.to:move(o.to,delta)};
-  }):model.objects;
+  }):objects;
+}
+
+// Only stationary boxes are alignment references; attached connectors can move with the selection.
+export function moveGuides(model,ids,tolerance){
+  const frame=selectionBounds(model.objects,ids);
+  if(!frame)return {};
+  const page=pageSize(model.format), stationary=model.objects.filter(o=>!ids.has(o.id)&&o.type!=='arrow');
+  const guides={};
+  for(const [axis,size] of [['x','w'],['y','h']]){
+    const points=r=>[r[axis],r[axis]+r[size]/2,r[axis]+r[size]];
+    const moving=points(frame);
+    const references=[page[size]/2,...stationary.flatMap(points)];
+    let closest=Infinity;
+    for(const ref of references)for(const point of moving){
+      const distance=Math.abs(ref-point);
+      if(distance<=tolerance&&distance<closest){guides[axis]=ref;closest=distance;}
+    }
+  }
+  return guides;
 }
 
 // Clip the segment to both axes; the SVG overlay itself covers the entire slide.

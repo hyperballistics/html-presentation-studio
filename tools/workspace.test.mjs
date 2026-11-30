@@ -457,6 +457,46 @@ test('object alignment handles all six modes, preserves groups, and follows conn
   assert.deepEqual(mixed.objects,[a,b,c,arrow]);
 });
 
+test('page alignment uses page dimensions and translates a full group without stretching it',()=>{
+  const a={...defaults,id:'a',type:'rect',x:40,y:80,w:80,h:40};
+  const b={...a,id:'b',x:180,y:140,w:40,h:60};
+  const group={objects:[a,b],groups:[['a','b']]};
+  assert.deepEqual(alignSelection({objects:[a]},new Set(['a']),'center','page').map(o=>o.x),[600]);
+  assert.deepEqual(alignSelection(group,new Set(['a','b']),'center','page').map(o=>[o.x,o.y]),[[550,80],[690,140]]);
+  const portrait={objects:[a],format:'a6'};
+  assert.equal(alignSelection(portrait,new Set(['a']),'bottom','page')[0].y,pageSize('a6').h-a.h);
+  const single={objects:[a]};
+  assert.equal(alignSelection(single,new Set(['a']),'left'),single.objects);
+});
+
+test('distribution pins outer units, uses equal edge gaps, and rejects impossible or undersized cases',async()=>{
+  const {distributeSelection}=await import('../workbench/selection.mjs');
+  const a={...defaults,id:'a',type:'rect',x:40,y:80,w:80,h:40};
+  const b={...a,id:'b',x:180,y:140,w:40,h:60};
+  const c={...a,id:'c',x:330,y:330,w:110,h:40};
+  const ids=new Set(['a','b','c']);
+  const model={objects:[c,a,b]};
+  assert.deepEqual(distributeSelection(model,ids,'x').map(o=>o.x),[330,40,205]);
+  assert.deepEqual(distributeSelection(model,ids,'y').map(o=>o.y),[330,80,195]);
+  assert.equal(distributeSelection(model,new Set(['a','b']),'x'),model.objects);
+  const crowded={objects:[a,{...b,x:48},{...c,x:60}]};
+  assert.equal(distributeSelection(crowded,ids,'x'),crowded.objects);
+  const member={...b,id:'member',x:200,w:30};
+  const grouped={objects:[a,b,c,member],groups:[['b','member']]};
+  assert.deepEqual(distributeSelection(grouped,new Set([...ids,'member']),'x').map(o=>o.x),[40,200,330,220]);
+  assert.deepEqual(grouped.groups,[['b','member']]);
+});
+
+test('move guides find a nearby page center and stationary object edge, not a selected member',async()=>{
+  const {moveGuides}=await import('../workbench/selection.mjs');
+  const a={...defaults,id:'a',type:'rect',x:602,y:123,w:80,h:40};
+  const b={...a,id:'b',x:80,y:120};
+  const member={...a,id:'member',x:602,y:123};
+  const ids=new Set(['a','member']);
+  assert.deepEqual(moveGuides({objects:[a,b,member]},ids,5),{x:640,y:120});
+  assert.deepEqual(moveGuides({objects:[a,b,member]},ids,1),{});
+});
+
 test('outline API saves guarded section metadata and keeps persisted page and storyline order aligned',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'html-studio-outline-'));
   await mkdir(join(dir,folder,'pages'),{recursive:true});

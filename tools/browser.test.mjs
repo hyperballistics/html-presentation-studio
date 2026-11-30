@@ -245,6 +245,9 @@ regression('writeback-conflict',async({root,open})=>{
   assert.equal(sourceExport.suggestedFilename(),`${first}.html`);
   assert.match(await readFile(await sourceExport.path(),'utf8'),/磁盘上的新对象文字/);
   await page.waitForFunction(()=>!document.getElementById('export').disabled);
+  await el(page,'select-export').click();await el(page,'select-export-current').click();
+  assert.equal(await el(page,'select-export-drafts').innerText(),'不使用浏览器草稿');
+  await el(page,'select-export-cancel').click();
   if(process.env.STUDIO_CONFLICT_SCREENSHOTS){
     await page.screenshot({path:join(process.env.STUDIO_CONFLICT_SCREENSHOTS,'studio-conflict-desktop.png')});
     await page.setViewportSize({width:320,height:760});
@@ -259,6 +262,9 @@ regression('writeback-conflict',async({root,open})=>{
   assert.equal(await el(page,'notes').inputValue(),'应该保留的旧草稿');
   assert.equal(await el(page,'notes').evaluate(node=>node.readOnly),false);
   assert.equal(await localBytes(),originalDraft);
+  await el(page,'select-export').click();await el(page,'select-export-current').click();
+  assert.equal(await el(page,'select-export-drafts').innerText(),'使用浏览器草稿：第 1 页');
+  await el(page,'select-export-cancel').click();
   // A failed source read preserves the draft and supports retry in the same dialog.
   await openConflict();
   await page.route(`**${pageAPI}`,route=>route.fulfill({status:503,json:{error:'测试读取失败'}}),{times:1});
@@ -365,6 +371,7 @@ regression('text-style-without-range',async({open})=>{
   await page.locator('[data-toggle="bold"]').click();
   await box.locator('span').waitFor();
   await select(3,3);
+  await el(page,'fill-properties').locator('summary').click();
   await el(page,'swatch-color').fill('#006633');
   assert.equal(await box.evaluate(node=>getComputedStyle(node).color),'rgb(0, 102, 51)');
   if(process.env.STUDIO_BOLD_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_BOLD_SCREENSHOT});
@@ -372,6 +379,228 @@ regression('text-style-without-range',async({open})=>{
 
 const third={...target,id:'p03-browser',title:'跳过本页'};
 const fourth={...target,id:'p04-browser',title:'末页'};
+const laterPages=[third,fourth,...Array.from({length:6},(_,i)=>({...target,id:`p${String(i+5).padStart(2,'0')}-browser`,title:`导航测试 ${i+5}`}))];
+regression('editor-page-navigation-follows-outline',async({open})=>{
+  const page=await open();
+  const thumbnail=id=>page.locator(`[data-page="${id}"]`);
+  const current=id=>page.locator(`[data-page="${id}"][aria-current="page"]`);
+  const readScroll=id=>el(page,id).evaluate(node=>node.scrollTop);
+  async function visibleIn(id,container){
+    await page.waitForFunction(({id,container})=>{
+      const row=document.querySelector(`[data-page="${id}"][aria-current="page"]`)?.closest('.page-row');
+      if(!row?.getClientRects().length)return false;
+      const scroll=document.getElementById(container), {top,bottom}=row.getBoundingClientRect();
+      const start=scroll.getBoundingClientRect().top+scroll.clientTop;
+      return top>=start-1&&bottom<=start+scroll.clientHeight+1;
+    },{id,container});
+  }
+  async function arrow(key,id){
+    await page.keyboard.press(key);
+    await current(id).waitFor({state:'attached'});
+  }
+
+  const initial=await readScroll('left-content');
+  await el(page,'slide').focus();
+  await page.keyboard.press('Escape');
+  await arrow('ArrowRight',second);
+  assert.equal(await readScroll('left-content'),initial,'visible destination should not move the list');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'slide');
+  const section=page.locator('[data-section="02-export"] details');
+  await section.locator('summary').click();
+  assert.equal(await section.evaluate(node=>node.open),false);
+  await thumbnail(second).focus();
+  await arrow('ArrowRight',third.id);
+  assert.equal(await section.evaluate(node=>node.open),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.page),third.id);
+  for(const item of laterPages.slice(1))await arrow('ArrowRight',item.id);
+  const last=laterPages.at(-1).id;
+  await visibleIn(last,'left-content');
+  assert.ok(await readScroll('left-content')>initial);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await current(last).count(),1,'must not wrap at the end');
+  if(process.env.STUDIO_OUTLINE_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_OUTLINE_SCREENSHOT});
+  await arrow('ArrowLeft',laterPages.at(-2).id);
+  await visibleIn(laterPages.at(-2).id,'left-content');
+  await el(page,'edit-next-page').click();
+  await visibleIn(last,'left-content');
+
+  // The narrow layout has its own thumbnail scrollbox; reopening a user-hidden pane
+  // reveals the destination without shifting the whole page.
+  await page.setViewportSize({width:500,height:820});
+  await el(page,'toggle-left').click();
+  await el(page,'slide').evaluate(node=>node.focus({preventScroll:true}));
+  await arrow('ArrowLeft',laterPages.at(-2).id);
+  assert.equal(await el(page,'left-content').isHidden(),true);
+  await el(page,'toggle-left').click();
+  await visibleIn(laterPages.at(-2).id,'outline');
+  await el(page,'slide').evaluate(node=>node.focus({preventScroll:true}));
+  const pageScroll=await page.evaluate(()=>window.scrollY);
+  await arrow('ArrowRight',last);
+  await visibleIn(last,'outline');
+  assert.equal(await page.evaluate(()=>window.scrollY),pageScroll);
+  if(process.env.STUDIO_OUTLINE_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_OUTLINE_MOBILE_SCREENSHOT});
+  for(const id of [...laterPages.slice(0,-1).reverse().map(item=>item.id),second,first])await arrow('ArrowLeft',id);
+  await visibleIn(first,'outline');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await current(first).count(),1,'must not wrap at the start');
+},{extraSection:laterPages});
+
+regression('properties-follow-selection-without-reopening',async({open})=>{
+  const page=await open(), visible=async(id,expected)=>el(page,id).waitFor({state:expected?'visible':'hidden'});
+  await page.keyboard.press('Escape');
+  await visible('page-fields',true);await visible('page-effect',false);
+  await page.locator('.animation-panel > summary').click();
+  await visible('page-effect',true);await visible('object-effect',false);
+  assert.equal(await draft(page,first),undefined);
+  await layer(page,'picture').click();
+  assert.equal(await el(page,'object-name').textContent(),'组合');
+  await visible('selection-fields',true);await visible('object-fields',false);await visible('arrow-fields',false);
+  await visible('page-effect',false);await visible('object-effect',true);
+  await el(page,'toggle-right').click();
+  await layer(page,'edge').click();await visible('properties',false);
+  await el(page,'toggle-right').click();
+  await visible('object-fields',true);await visible('page-fields',false);await visible('selection-fields',false);
+  assert.equal(await el(page,'object-id').textContent(),'edge');
+  await layer(page,'picture').click();await el(page,'ungroup-selection').click();
+  await layer(page,'connector').click();
+  await visible('arrow-fields',true);await visible('object-fields',false);await visible('arrow-stroke-properties',true);
+  await visible('from-target',false);await el(page,'from-fields').locator('summary').click();await visible('from-target',true);
+  await layer(page,'picture').click();
+  assert.equal(await el(page,'object-name').textContent(),'图片');
+  assert.equal(await el(page,'object-text').getAttribute('aria-label'),'图片替代文本');
+  await visible('text-typography',false);
+  await go(page,second);await visible('page-fields',true);await visible('arrow-fields',false);
+});
+
+regression('property-disclosures-support-keyboard-and-remember-preferences',async({open})=>{
+  const page=await open(), text=el(page,'object-text'), panel=el(page,'properties');
+  const summary=el(page,'text-properties').locator('summary'), geometry=el(page,'object-geometry').locator('summary');
+  await layer(page,'edge').click();await text.waitFor();
+  await summary.press('Space');await text.waitFor({state:'hidden'});
+  assert.equal(await summary.evaluate(node=>node===document.activeElement),true);
+  await geometry.press('Enter');
+  const x=panel.locator('[data-prop="x"]');await x.waitFor();
+  await x.fill('1100');await x.press('Tab');
+  assert.equal((await draft(page,first)).objects.find(o=>o.id==='edge').x,1100);
+  await text.waitFor({state:'hidden'});
+  await el(page,'undo').click();
+  await go(page,second);await go(page,first);await layer(page,'edge').click();
+  await text.waitFor({state:'hidden'});await x.waitFor();
+  await page.reload();await layer(page,'edge').click();
+  await text.waitFor({state:'hidden'});await x.waitFor();
+  await summary.press('Enter');await text.waitFor();
+  await text.focus();await panel.evaluate(()=>document.querySelector('#toggle-right').click());
+  assert.equal(await el(page,'toggle-right').evaluate(node=>node===document.activeElement),true);
+  await el(page,'toggle-right').press('Enter');await text.waitFor();
+  if(process.env.STUDIO_QA_PREVIEW)await el(page,'right-panel').screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'properties-desktop.png')});
+  for(const width of [900,390]){
+    await page.setViewportSize({width,height:800});
+    if(width===900)await el(page,'resize-right').press('Home');
+    assert.equal(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth),true,`properties must fit at ${width}px`);
+    await el(page,'toggle-right').press('Enter');await panel.waitFor({state:'hidden'});
+    await el(page,'toggle-right').press('Enter');await text.waitFor();
+  }
+  if(process.env.STUDIO_QA_PREVIEW)await el(page,'right-panel').screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'properties-narrow.png')});
+});
+
+regression('align-and-distribute-in-properties',async({root,open})=>{
+  const page=await open(), panel=el(page,'align-fields'), targetMode=el(page,'align-target');
+  const align=mode=>panel.locator(`[data-align="${mode}"]`);
+  await layer(page,'picture').click();
+  await el(page,'align-properties').locator('summary').click();
+  assert.equal(await targetMode.inputValue(),'selection');
+  await targetMode.selectOption('page');
+  await align('center').click();
+  const groupDraft=await draft(page,first);
+  const groupBox=groupDraft.objects.filter(o=>['picture','label'].includes(o.id));
+  assert.deepEqual(groupBox.map(o=>o.x),[445,675]);
+  assert.deepEqual(groupDraft.groups,source.groups);
+  assert.deepEqual(groupDraft.objects.find(o=>o.id==='connector'),source.objects.at(-1));
+  await el(page,'undo').click();
+  assert.equal(await draft(page,first),undefined);
+  await layer(page,'edge').click();
+  await align('left').click();
+  assert.equal((await draft(page,first)).objects.find(o=>o.id==='edge').x,0);
+  await el(page,'undo').click();
+  await layer(page,'picture').click();
+  await el(page,'ungroup-selection').click();
+  await layer(page,'picture').click();
+  assert.equal(await selected(page).count(),1);
+  await targetMode.selectOption('selection');
+  const horizontal=panel.locator('[data-distribute="x"]');
+  assert.equal(await horizontal.isDisabled(),true);
+  await layer(page,'label').click({modifiers:['Shift']});
+  assert.equal(await horizontal.isDisabled(),true);
+  await layer(page,'edge').click({modifiers:['Shift']});
+  await horizontal.click();
+  const spaced=(await draft(page,first)).objects;
+  assert.deepEqual(spaced.slice(0,3).map(o=>o.x),[180,645,1130]);
+  await el(page,'undo').click();
+  assert.deepEqual((await draft(page,first)).objects.map(o=>o.x),source.objects.map(o=>o.x));
+  assert.deepEqual(readHTML(await saved(root,first),first).objects,source.objects);
+  if(process.env.STUDIO_QA_PREVIEW){
+    await page.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'alignment.png')});
+    await page.setViewportSize({width:390,height:760});
+    assert.equal(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    await panel.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'alignment-narrow.png')});
+  }
+});
+
+regression('layer-groups-preserve-stack-and-keyboard-reorder',async({root,open})=>{
+  const page=await open(), rows=()=>layers(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.layer));
+  assert.deepEqual(await rows(),['connector','edge','label','picture']);
+  assert.equal(await page.locator('#layers [data-group="1"]').count(),3);
+  assert.equal(await page.locator('#layers [data-group-start][data-row="connector"]').count(),1);
+  assert.equal(await page.locator('[data-row="edge"][data-group]').count(),0);
+  await layer(page,'label').click();
+  assert.equal(await selected(page).count(),3);
+  const grip=page.locator('[data-grip="label"]');
+  await grip.press('ArrowUp');
+  assert.deepEqual(await rows(),['connector','label','edge','picture']);
+  assert.equal(await grip.evaluate(node=>node===document.activeElement),true);
+  assert.deepEqual((await draft(page,first)).groups,source.groups);
+  if(process.env.STUDIO_QA_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'layer-groups.png')});
+  await el(page,'ungroup-selection').click();
+  assert.equal(await page.locator('#layers [data-group]').count(),0);
+  assert.deepEqual(await rows(),['connector','label','edge','picture']);
+  assert.deepEqual(readHTML(await saved(root,first),first).groups,source.groups);
+});
+
+regression('drag-guides-are-preview-only-and-do-not-snap',async({root,open})=>{
+  const page=await open(), slide=el(page,'slide');
+  const guides=page.locator('#slide .move-guide');
+  const line=slide.locator('.move-guide[data-axis="y"]');
+  const rect=await slide.boundingBox(), scale=rect.width/1280;
+  const from=[rect.x+1180*scale,rect.y+640*scale], to=[from[0],from[1]+(163-610)*scale];
+  await drag(page,from,to);
+  await line.waitFor();
+  assert.equal(await line.evaluate(node=>node.style.top),'160px');
+  assert.equal(await draft(page,first),undefined);
+  if(process.env.STUDIO_QA_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'drag-guides.png')});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await guides.count(),0);
+  assert.equal(await draft(page,first),undefined);
+  await slide.evaluate(node=>{
+    node.addEventListener('gotpointercapture',e=>{node.dataset.qaPointer=e.pointerId;},{once:true});
+  });
+  await drag(page,from,to);await line.waitFor();
+  await slide.evaluate(node=>node.dispatchEvent(new PointerEvent('pointercancel',{pointerId:Number(node.dataset.qaPointer)})));
+  await page.mouse.up();
+  assert.equal(await guides.count(),0);
+  assert.equal(await draft(page,first),undefined);
+  await drag(page,from,to);
+  await line.waitFor();
+  await page.mouse.up();
+  const moved=(await draft(page,first)).objects.find(o=>o.id==='edge');
+  assert.ok(Math.abs(moved.y-163)<=1,'must keep pointer geometry rather than snapping to 160');
+  assert.equal(await guides.count(),0);
+  await el(page,'undo').click();
+  assert.equal(await draft(page,first),undefined);
+  assert.deepEqual(readHTML(await saved(root,first),first).objects,source.objects);
+});
+
+
 regression('conditional-export',async({root,open})=>{
   const page=await open();
   const button=el(page,'select-export'), dialog=el(page,'select-export-dialog');
@@ -389,6 +618,10 @@ regression('conditional-export',async({root,open})=>{
   await el(page,'object-text').fill('条件导出的浏览器草稿');
   await el(page,'object-text').press('Tab');
   await waitStatus(page,'草稿已自动保存');
+  // An off-page draft is reviewed and pinned through the separate save dialog.
+  await go(page,second);await el(page,'add-text').click();
+  await el(page,'object-text').fill('第二页已确认的草稿');await el(page,'object-text').press('Tab');
+  await go(page,first);
   await button.click();
   assert.equal(await next.isDisabled(),true);
   assert.equal(await format.evaluate(node=>document.activeElement===node),true);
@@ -396,6 +629,8 @@ regression('conditional-export',async({root,open})=>{
   assert.match(await summary.innerText(),/起点不得大于终点/);
   await range.fill('5');
   assert.equal(await next.isDisabled(),true);
+  assert.equal(await el(page,'select-export-numbers').isHidden(),true);
+  assert.equal(await el(page,'select-export-drafts').isHidden(),true);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   assert.equal(await button.evaluate(node=>document.activeElement===node),true);
@@ -409,6 +644,8 @@ regression('conditional-export',async({root,open})=>{
   await range.fill('4、1-2');
   await format.selectOption('html');
   assert.match(await summary.innerText(),/3 页.*离线 HTML/);
+  assert.equal(await el(page,'select-export-numbers').innerText(),'最终页码：1–2、4');
+  assert.equal(await el(page,'select-export-drafts').innerText(),'使用浏览器草稿：第 1–2 页');
   if(process.env.STUDIO_EXPORT_PREVIEW){
     await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'conditional-export.png')});
     await page.setViewportSize({width:390,height:680});
@@ -417,7 +654,14 @@ regression('conditional-export',async({root,open})=>{
     await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'conditional-export-narrow.png')});
     await page.setViewportSize({width:1440,height:900});
   }
-  const deck=await download();
+  await next.click();await el(page,'export-dialog').waitFor();
+  await page.evaluate(id=>{
+    const key=Object.keys(localStorage).find(key=>key.startsWith('html-studio:v1:')&&key.endsWith(`:${id}`));
+    const newer=JSON.parse(localStorage.getItem(key));
+    newer.model.objects[0].text='确认后出现的另一版本';localStorage.setItem(key,JSON.stringify(newer));
+  },second);
+  const deckDownload=page.waitForEvent('download');await el(page,'choose-export-download').click();
+  const deck=await deckDownload;
   assert.match(deck.suggestedFilename(),/选页\.html$/);
   const deckPath=join(root,'exported.html');
   await deck.saveAs(deckPath);
@@ -427,6 +671,8 @@ regression('conditional-export',async({root,open})=>{
     await exported.goto(pathToFileURL(deckPath).href);
     assert.deepEqual(await exported.locator('.slide').evaluateAll(nodes=>nodes.map(node=>node.dataset.pageId)),[first,second,fourth.id]);
     assert.match(await exported.locator(`#page-${first}`).innerText(),/条件导出的浏览器草稿/);
+    assert.match(await exported.locator(`#page-${second}`).innerText(),/第二页已确认的草稿/);
+    assert.doesNotMatch(await exported.locator(`#page-${second}`).innerText(),/确认后出现的另一版本/);
     assert.equal(await exported.locator('#font-licenses').count(),1);
     assert.equal(await exported.evaluate(async()=>{
       await document.fonts.load('14px "Source Han Sans SC"','浏览');
@@ -450,6 +696,11 @@ regression('conditional-export',async({root,open})=>{
   await button.click();await el(page,'select-export-current').click();
   await el(page,'select-export-clear').click();assert.equal(await next.isDisabled(),true);
   await range.fill('4, 1-2');
+  if(process.env.STUDIO_QA_PDF){
+    const pdf=await download();await pdf.saveAs(process.env.STUDIO_QA_PDF);
+    assert.equal((await readFile(process.env.STUDIO_QA_PDF)).subarray(0,5).toString(),'%PDF-');
+    await button.click();await range.fill('4, 1-2');
+  }
   // Exercise the selected-page PDF fallback without needing a system PDF renderer in CI.
   await page.evaluate(()=>{window.print=()=>{window.printedPages=[...document.querySelectorAll('#print-deck .slide')].map(slide=>slide.dataset.pageId);};});
   await page.route('**/api/pdf?*',async route=>{
@@ -463,4 +714,17 @@ regression('conditional-export',async({root,open})=>{
   assert.deepEqual(await page.evaluate(()=>window.printedPages),[first,second,fourth.id]);
   assert.equal(await saved(root,first),renderHTML(source));
   assert.equal((await draft(page,first)).objects.find(o=>o.id==='edge').text,'条件导出的浏览器草稿');
+  assert.equal((await draft(page,second)).objects[0].text,'确认后出现的另一版本');
+  assert.equal(await saved(root,second),renderHTML(target));
+
+  // The browser HTML route also rejects a changed catalog instead of delivering the reviewed numbers under a new order.
+  await button.click();await range.fill('1–2');await format.selectOption('html');await next.click();
+  await page.route('**/api/manifest',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,json:{...await response.json(),manifest_revision:'changed-in-test'}});
+  },{times:1});
+  const unexpected=[];page.on('download',file=>unexpected.push(file.suggestedFilename()));
+  await el(page,'choose-export-download').click();
+  await page.getByText('大纲已更新，请刷新工作台后重选导出范围。',{exact:true}).waitFor();
+  assert.deepEqual(unexpected,[]);
 },{extraSection:[third,fourth]});
