@@ -132,6 +132,73 @@ regression('copy-and-paste',async({root,open})=>{
   await el(page,'undo').click();assert.equal(await layers(page).count(),0);
 });
 
+regression('crop-picture-and-copy-visible-pixels-via-system-clipboard',async({root,open})=>{
+  const page=await open();
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.evaluate(async()=>{
+    const canvas=document.createElement('canvas');canvas.width=120;canvas.height=80;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(0,0,60,80);ctx.fillStyle='#0000ff';ctx.fillRect(60,0,60,80);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+  });
+  await layer(page,'edge').click();await el(page,'copy-objects').click();
+  await go(page,second);await page.keyboard.press('ControlOrMeta+v');
+  await el(page,'object-name').getByText('图片',{exact:true}).waitFor();
+  const pasted=(await draft(page,second)).objects[0];
+  assert.ok(pasted.image?.startsWith('data:image/png'));
+  await el(page,'crop-image').click();
+  await el(page,'crop-left').fill('60');
+  await el(page,'crop-cancel').click();
+  assert.equal((await draft(page,second)).objects[0].crop,undefined);
+  await el(page,'crop-image').click();
+  await el(page,'crop-left').fill('120');
+  assert.equal(await el(page,'crop-apply').isDisabled(),true);
+  await el(page,'crop-reset').click();
+  const handle=await page.locator('[data-crop-handle=tl]').boundingBox();
+  const surface=await el(page,'crop-surface').boundingBox();
+  const from=[handle.x+handle.width/2,handle.y+handle.height/2];
+  await drag(page,from,[from[0]+surface.width/2,from[1]]);await page.mouse.up();
+  assert.equal(await el(page,'crop-left').inputValue(),'60');
+  if(process.env.STUDIO_CROP_SCREENSHOT)await el(page,'crop-dialog').screenshot({path:process.env.STUDIO_CROP_SCREENSHOT});
+  await el(page,'crop-apply').click();
+  const cropped=(await draft(page,second)).objects[0];
+  assert.equal(cropped.image,pasted.image);
+  assert.deepEqual(cropped.crop,{x:60,y:0,w:60,h:80,sourceW:120,sourceH:80});
+  const projection=async id=>el(page,id).locator(`[data-edit-id="${cropped.id}"] img`).evaluate(img=>{
+    const frame=img.parentElement;
+    return [img.offsetLeft,frame.offsetWidth,frame.offsetHeight,img.offsetWidth];
+  });
+  const editorProjection=await projection('slide');
+  assert.equal(editorProjection[0],-editorProjection[1]);
+  assert.equal(editorProjection[1]*2,editorProjection[3]);
+  assert.ok(Math.abs(editorProjection[1]/editorProjection[2]-.75)<.02);
+  await el(page,'present').click();assert.deepEqual(await projection('present-slide'),editorProjection);
+  await el(page,'close-present').click();
+  await el(page,'copy-image').click();
+  await el(page,'clipboard-status').getByText('已复制图片到系统剪贴板。').waitFor();
+  const pixels=await page.evaluate(async()=>{
+    const [item]=await navigator.clipboard.read();
+    const bitmap=await createImageBitmap(await item.getType('image/png'));
+    const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);
+    return [bitmap.width,bitmap.height,...ctx.getImageData(0,0,1,1).data];
+  });
+  assert.deepEqual(pixels,[60,80,0,0,255,255]);
+  await el(page,'undo').click();assert.equal((await draft(page,second)).objects[0].crop,undefined);
+  await el(page,'redo').click();assert.deepEqual((await draft(page,second)).objects[0].crop,cropped.crop);
+  await el(page,'crop-image').click();await el(page,'crop-reset').click();await el(page,'crop-apply').click();
+  assert.equal((await draft(page,second)).objects[0].crop,undefined);
+  await el(page,'undo').click();
+  await review(page);await approve(page,200,second);await waitStatus(page,'与源文件一致');
+  assert.deepEqual(readHTML(await saved(root,second),second).objects[0],cropped);
+  await page.reload();await go(page,second);
+  assert.deepEqual(await projection('slide'),editorProjection);
+  await go(page,first);await el(page,'paste-image').click();
+  await el(page,'clipboard-status').getByText('已粘贴图片。',{exact:true}).waitFor();
+  const inserted=(await draft(page,first)).objects.at(-1);
+  assert.deepEqual([inserted.w,inserted.h,inserted.crop],[60,80,undefined]);
+});
+
 regression('marquee',async({open})=>{
   const page=await open(), slide=el(page,'slide'), stage=el(page,'stage');
   const r=await slide.boundingBox(), s=await stage.boundingBox();
@@ -176,8 +243,8 @@ async function notes(page,text){
 async function review(page){
   await el(page,'save').click();await page.locator('#review-dialog[open]').waitFor();
 }
-async function approve(page,status){
-  const response=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(`/api/pages/${first}`));
+async function approve(page,status,id=first){
+  const response=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(`/api/pages/${id}`));
   await el(page,'approve').click();assert.equal((await response).status(),status);
 }
 

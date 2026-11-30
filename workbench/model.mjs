@@ -60,14 +60,15 @@ export function isSourceURL(value) {
 }
 // Only bounded offline raster data, with an explicit MIME and matching file signature.
 export const rasterImageCSS='display:block;width:100%;height:100%;object-fit:contain;object-position:right center;pointer-events:none';
-function isRasterImage(value) {
-  if(typeof value!=='string'||value.length>256_000)return false;
+export const rasterDataLimit=256_000, pageBodyLimit=800_000;
+export function isRasterImage(value) {
+  if(typeof value!=='string'||value.length>rasterDataLimit)return false;
   const m=/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/u.exec(value);
   if(!m||m[0]!==value||m[2].length%4)return false;
   return m[1]==='png'?m[2].startsWith('iVBORw0KGgo'):m[2].startsWith('/9j/');
 }
 const propKeys = o => o.type==='arrow'?arrowFields:[...boxFields,...Object.keys(borderDefaults)];
-const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights']:o.type==='rect'?['image']:[])];
+const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights']:o.type==='rect'?['image','crop']:[])];
 const idPattern = /^[a-z][a-z0-9-]{0,59}$/;
 export const isHexColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const plain = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -219,6 +220,11 @@ export function validate(model, pageId = model?.id) {
     }
     req(!Object.hasOwn(o,'href')||o.href===''||(isSourceURL(o.href)&&o.text.trim().length>0), `${o.id} 的来源链接须使用有效 HTTPS 地址和可见文字。`);
     req(!Object.hasOwn(o,'image')||(isRasterImage(o.image)&&o.text.trim().length>0), `${o.id} 的图片须为带替代文本的本地 PNG/JPEG（数据不超过 256000 字符）。`);
+    if(Object.hasOwn(o,'crop')){
+      const c=o.crop;
+      req(o.image&&exact(c,['x','y','w','h','sourceW','sourceH'])&&bounded(c.sourceW,1,32768)&&bounded(c.sourceH,1,32768)&&
+        bounded(c.w,1,c.sourceW)&&bounded(c.h,1,c.sourceH)&&bounded(c.x,0,c.sourceW-c.w)&&bounded(c.y,0,c.sourceH-c.h),`${o.id} 的图片裁剪范围无效。`);
+    }
     req(bounded(o.w,24,width) && bounded(o.h,24,height) && bounded(o.x,0,width-o.w) && bounded(o.y,0,height-o.h), `${o.id} 超出画布或尺寸无效。`);
     req(bounded(o.size,10,160) && Object.hasOwn(FONTS,o.font) && ['left','center','right'].includes(o.align) && [1.1,1.25,1.4,1.6].includes(o.line), `${o.id} 的排版属性无效。`);
     req(['bold','italic','underline'].every(k => typeof o[k] === 'boolean') && isHexColor(o.color) && (isHexColor(o.fill) || o.fill === 'transparent') && bounded(o.radius,0,styleLimits.radius) && bounded(o.inset,0,80), `${o.id} 的样式属性无效。`);
@@ -275,6 +281,19 @@ export const withoutObject = (model,id) => withoutObjects(model,new Set([id]));
 export const sourceLinkCSS = '.source-link{color:inherit;text-decoration:underline;text-underline-offset:.14em}.source-link:focus-visible{outline:2px solid #065FA9;outline-offset:-1px}';
 export const objectCSS = 'position:absolute;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;';
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+export const cropBoxCSS='width:100%;height:100%;container-type:size;display:grid;place-items:center end;pointer-events:none';
+export function rasterCropStyles({x,y,w,h,sourceW,sourceH}) {
+  return {
+    frame:`position:relative;overflow:hidden;aspect-ratio:${w}/${h};width:min(100%,${100*w/h}cqh)`,
+    image:`position:absolute;display:block;max-width:none;width:${100*sourceW/w}%;height:${100*sourceH/h}%;left:${-100*x/w}%;top:${-100*y/h}%`,
+  };
+}
+function renderRaster(o,alt) {
+  const image=style=>`<img src="${o.image}" alt="${alt}" draggable="false" style="${style}">`;
+  if(!o.crop)return image(rasterImageCSS);
+  const styles=rasterCropStyles(o.crop);
+  return `<div style="${cropBoxCSS}"><div style="${styles.frame}">${image(styles.image)}</div></div>`;
+}
 export function renderSlide(model) {
   validate(model);
   const size=pageSize(model.format);
@@ -290,7 +309,7 @@ export function renderSlide(model) {
       const style=[color&&`color:${color}`,bold!==null&&`font-weight:${bold?'700':'400'}`].filter(Boolean).join(';');
       return style?`<span style="${style}">${escape(text)}</span>`:escape(text);
     }).join(''):content;
-    return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${o.image?`<img src="${o.image}" alt="${content}" draggable="false" style="${rasterImageCSS}">`:o.href?`<a class="source-link" href="${escape(o.href)}" target="_blank" rel="noopener noreferrer" aria-label="${content}（新标签页打开）" title="新标签页打开">${styled}</a>`:styled}</div>`;
+    return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${o.image?renderRaster(o,content):o.href?`<a class="source-link" href="${escape(o.href)}" target="_blank" rel="noopener noreferrer" aria-label="${content}（新标签页打开）" title="新标签页打开">${styled}</a>`:styled}</div>`;
   }).join('\n');
   return `<section class="slide" data-page-id="${model.id}" aria-label="${escape(model.title)}" style="background-color:${model.background}">
 ${blocks}

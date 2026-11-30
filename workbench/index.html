@@ -58,6 +58,7 @@
       <button type="button" id="duplicate" title="在当前页创建副本">创建副本</button>
       <button type="button" id="copy-objects" title="复制对象 (Ctrl/⌘+C)" aria-keyshortcuts="Control+C Meta+C" aria-disabled="true">复制对象</button>
       <button type="button" id="paste-objects" title="粘贴对象 (Ctrl/⌘+V)" aria-keyshortcuts="Control+V Meta+V" aria-disabled="true">粘贴对象</button>
+      <button type="button" id="paste-image" title="从系统剪贴板插入 PNG/JPEG 图片">粘贴图片</button>
       <button type="button" id="raise" class="compact-tool" title="上移一层" aria-label="上移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-forward"/></svg><span>上移一层</span></button><button type="button" id="lower" class="compact-tool" title="下移一层" aria-label="下移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-backward"/></svg><span>下移一层</span></button><button type="button" id="delete" aria-keyshortcuts="Backspace Delete">删除</button>
     </div>
     <div class="tool-group" role="group" aria-label="组合">
@@ -143,6 +144,13 @@
         </fieldset>
       </details>
       <span id="mixed-style" class="chip" hidden>部分样式值不同</span>
+      <details class="property-group" id="picture-properties" open hidden>
+        <summary>图片</summary>
+        <div class="property-fields pairs">
+          <button type="button" id="crop-image" aria-haspopup="dialog">裁剪</button>
+          <button type="button" id="copy-image">复制图片</button>
+        </div>
+      </details>
       <fieldset id="object-fields" hidden><legend class="sr">对象属性</legend>
         <details class="property-group" id="text-properties" open><summary id="object-text-title">文本</summary><div class="property-fields"><textarea id="object-text" aria-label="对象文本" data-prop="text" rows="2" maxlength="2000"></textarea>
           <div id="text-color-range" class="field" hidden>
@@ -185,6 +193,21 @@
   </aside>
 </main>
 <footer class="statusbar"><section class="footer-paths" aria-label="文件位置"><code id="file-path"></code><p id="export-location" role="status" hidden><span id="export-label">导出根目录</span> · <code id="export-path"></code></p></section><div><span id="clipboard-status" role="status"></span> <span id="overflow"></span> <span id="studio-version"></span></div></footer>
+<dialog id="crop-dialog" aria-labelledby="crop-title" aria-describedby="crop-help">
+  <h2 id="crop-title">裁剪图片</h2>
+  <p id="crop-help">拖动裁剪框四角，或输入各边要裁掉的像素。原图会保留。</p>
+  <div id="crop-preview"><div id="crop-surface"><img id="crop-source" alt="" draggable="false"><div id="crop-window" aria-hidden="true">
+    <span data-crop-handle="tl"></span><span data-crop-handle="tr"></span><span data-crop-handle="bl"></span><span data-crop-handle="br"></span>
+  </div></div></div>
+  <div class="crop-fields">
+    <label class="field">左<input type="number" id="crop-left" min="0" step="1" required></label>
+    <label class="field">上<input type="number" id="crop-top" min="0" step="1" required></label>
+    <label class="field">右<input type="number" id="crop-right" min="0" step="1" required></label>
+    <label class="field">下<input type="number" id="crop-bottom" min="0" step="1" required></label>
+  </div>
+  <p id="crop-status" role="status" hidden></p>
+  <div class="dialog-actions"><button type="button" id="crop-reset">重置</button><button type="button" id="crop-cancel" autofocus>取消</button><button type="button" class="primary" id="crop-apply">应用裁剪</button></div>
+</dialog>
 <dialog id="outline-dialog" aria-labelledby="outline-title" aria-describedby="outline-details">
   <h2 id="outline-title"></h2>
   <form id="outline-form">

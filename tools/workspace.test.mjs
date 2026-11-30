@@ -20,6 +20,18 @@ const manifest={version:1,title:'Fixture',sections:[{id:section,title:'Fixture',
 const story=`# Fixture\n\n| Page | Content | Role |\n|---|---|---|\n| \`${id}\` | A | First page |\n`;
 const facts='.runtime/context/PAGE-FACTS.md';
 
+test('image crop keeps original raster data and applies to saved and print projections',()=>{
+  const crop={x:10,y:5,w:60,h:40,sourceW:100,sourceH:50};
+  const model={...original,objects:[{...rasterObject,crop}]};
+  const html=renderHTML(model);
+  assert.deepEqual(readHTML(html,id),model);
+  assert.match(html,/aspect-ratio:60\/40/);
+  assert.match(renderPDFSource([model]),/aspect-ratio:60\/40/);
+  assert.throws(()=>validate({...model,objects:[{...rasterObject,crop:{...crop,x:50}}]}),/裁剪/);
+  const {image,...box}=rasterObject;
+  assert.throws(()=>validate({...model,objects:[{...box,crop}]}),/裁剪/);
+});
+
 test('canonical HTML renders safe literal text and rejects projection drift',()=>{
   const model=structuredClone(original), o=model.objects[0];
   o.text='</script><img src=x onerror=alert(1)>\n测试';

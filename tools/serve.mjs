@@ -8,13 +8,12 @@ import {openWorkspace,httpError,revision} from './workspace.mjs';
 import {changeOutline} from './outline.mjs';
 import {updateContext} from './context.mjs';
 import {exportPDF} from './pdf.mjs';
-import {validate,fontAssets,fontFace,renderHTML,renderDeckHTML} from '../workbench/model.mjs';
+import {validate,pageBodyLimit,fontAssets,fontFace,renderHTML,renderDeckHTML} from '../workbench/model.mjs';
 
 const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript']};
 for(const [,name,license] of fontAssets){files[`/fonts/${name}`]=[`fonts/${name}`,'font/woff2'];files[`/fonts/${license}`]=[`fonts/${license}`,'text/plain'];}
 const allowedHost=/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
-const LIMIT=800_000;
-const json=async (req,limit=LIMIT)=>{
+const json=async (req,limit=pageBodyLimit)=>{
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) throw httpError(415,'需要 application/json。');
   let size=0; const chunks=[];
   for await (const chunk of req) { size+=chunk.length; if(size<=limit) chunks.push(chunk); }
