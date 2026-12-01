@@ -1,6 +1,6 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
-import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,moveGuides} from './selection.mjs';
+import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
 const symbols={text:'T',rect:'□',ellipse:'○',arrow:'↗'};
@@ -1407,21 +1407,21 @@ on('stage','pointerdown',e=>{
     const end=handle?.dataset.end, o=active(), mode=end?'end':resize?'resize':'move';
     const rect=selectionBounds(model.objects,selection);
     if(!rect)return;
-    pointer={...shared,o,end,mode,rect,hit:obj?.dataset.editId,point:end?endpointPoint(o[end],model.objects):null,
+    pointer={...shared,o,end,mode,rect,snap:mode==='move'&&selectedItems().some(item=>item.type!=='arrow'),hit:obj?.dataset.editId,point:end?endpointPoint(o[end],model.objects):null,
       nodes:new Map([...slide.querySelectorAll('.object,.selection-item')].map(el=>[el.dataset.selectionId?`outline:${el.dataset.selectionId}`:el.dataset.editId,el]))};
   }
   slide.setPointerCapture(e.pointerId);
 });
-function drawMoveGuides(slide,p){
-  const positions=moveGuides({...model,objects:p.objects},selection,5/editorScale);
+function drawMoveGuides(slide,p,positions){
   p.guides??={};
-  for(const [axis,position] of [['x','left'],['y','top']]){
+  const size=canvasSize();
+  for(const [axis,position,extent] of [['x','left',size.w],['y','top',size.h]]){
     if(positions[axis]===undefined){p.guides[axis]?.remove();continue;}
     if(!p.guides[axis]){
       const guide=make('span','move-guide');guide.dataset.axis=axis;guide.setAttribute('aria-hidden','true');
       p.guides[axis]=guide;
     }
-    const guide=p.guides[axis];guide.style[position]=`${positions[axis]}px`;
+    const guide=p.guides[axis];guide.style[position]=`${Math.min(positions[axis],extent-1)}px`;
     if(!guide.isConnected)slide.append(guide);
   }
 }
@@ -1434,6 +1434,7 @@ function marqueeRects(start,{x,y}){
 }
 on('stage','scroll',()=>{
   if(pointer?.overlay)box(pointer.overlay,marqueeRects(pointer.start,pointer.cursor).preview);
+  else if(pointer?.mode==='move'&&pointer.cursor)previewMove(pointer,pointer.cursor);
 });
 on('slide','pointermove',e=>{
   const p=pointer;if(p?.id!==e.pointerId)return;
@@ -1448,6 +1449,7 @@ on('slide','pointermove',e=>{
     box(p.overlay,marqueeRects(p.start,p.cursor).preview);
     return;
   }
+  if(mode==='move')return previewMove(p,e);
   const {left,top}=slide.getBoundingClientRect(), {w:width,h:height}=canvasSize();
   const dx=(e.clientX-left)/editorScale-p.x, dy=(e.clientY-top)/editorScale-p.y;
   if(end){
@@ -1457,21 +1459,41 @@ on('slide','pointermove',e=>{
     p.objects=model.objects.map(item=>item.id===o.id?{...o,w:clamp(o.w+dx,24,width-o.x),h:clamp(o.h+dy,24,height-o.y)}:item);
   }else{
     const diagonal=rect.w**2+rect.h**2;
-    const change=mode==='resize'?{ratio:diagonal?1+(dx*rect.w+dy*rect.h)/diagonal:1}:{dx,dy};
+    const change={ratio:diagonal?1+(dx*rect.w+dy*rect.h)/diagonal:1};
     p.objects=transformSelection(model.objects,selection,change,rect,canvasSize());
-    if(mode==='move')drawMoveGuides(slide,p);
   }
-  if(!end){
+  drawTransformPreview(slide,p);
+});
+function drawTransformPreview(slide,p){
+  if(p.mode!=='end'){
     for(const item of p.objects)if(item.type!=='arrow'&&selection.has(item.id)){
-      const node=p.nodes.get(item.id);
-      if(!node)continue;
-      if(mode==='move')box(node,item);else Object.assign(node.style,{boxShadow:'none',...objectStyle(item)});
-      const outline=p.nodes.get(`outline:${item.id}`);if(outline)box(outline,item);
+      const node=p.nodes.get(item.id), outline=p.nodes.get(`outline:${item.id}`);
+      if(node){
+        if(p.mode==='move')box(node,item);
+        else Object.assign(node.style,{boxShadow:'none',...objectStyle(item)});
+      }
+      if(outline)box(outline,item);
     }
     const frame=slide.querySelector('.selection');if(frame)box(frame,selectionBounds(p.objects,selection));
   }
   refreshArrows(p.objects);
+}
+function previewMove(p,{clientX,clientY,altKey}){
+  p.cursor={clientX,clientY,altKey};
+  const slide=$('slide'), {left,top}=slide.getBoundingClientRect();
+  const raw={dx:(clientX-left)/editorScale-p.x,dy:(clientY-top)/editorScale-p.y};
+  const change=p.snap&&!altKey?snapMove(model,selection,p.rect,raw,editorScale,p.snapped):raw;
+  p.snapped=change.guides;
+  p.objects=transformSelection(model.objects,selection,change,p.rect,canvasSize());
+  drawTransformPreview(slide,p);
+  drawMoveGuides(slide,p,p.snapped??{});
+}
+for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{
+  if(e.key==='Alt'&&pointer?.snap&&pointer.cursor){
+    e.preventDefault();previewMove(pointer,{...pointer.cursor,altKey:e.altKey});
+  }
 });
+window.addEventListener('blur',()=>{if(pointer)finishPointer({pointerId:pointer.id},false);});
 function finishPointer(e,keep){
   const p=pointer;if(p?.id!==e.pointerId)return;
   pointer=null;
@@ -1576,6 +1598,7 @@ on('slide','pointerup',e=>{
   const p=pointer;
   const clicked=p?.id===e.pointerId&&p.mode==='move'&&p.hit&&!p.started&&
     Math.hypot(e.clientX-p.cx,e.clientY-p.cy)<3&&!modifier(e);
+  if(p?.id===e.pointerId&&p.mode==='move'&&p.started)previewMove(p,e);
   finishPointer(e,true);
   if(!clicked)return;
   const o=active();

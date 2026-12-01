@@ -507,14 +507,33 @@ test('distribution pins outer units, uses equal edge gaps, and rejects impossibl
   assert.deepEqual(grouped.groups,[['b','member']]);
 });
 
-test('move guides find a nearby page center and stationary object edge, not a selected member',async()=>{
-  const {moveGuides}=await import('../workbench/selection.mjs');
+test('smart drag snaps independently, excludes selected members, and releases with hysteresis',async()=>{
+  const {snapMove}=await import('../workbench/selection.mjs');
   const a={...defaults,id:'a',type:'rect',x:602,y:123,w:80,h:40};
   const b={...a,id:'b',x:80,y:120};
   const member={...a,id:'member',x:602,y:123};
-  const ids=new Set(['a','member']);
-  assert.deepEqual(moveGuides({objects:[a,b,member]},ids,5),{x:640,y:120});
-  assert.deepEqual(moveGuides({objects:[a,b,member]},ids,1),{});
+  const ids=new Set(['a','member']), model={objects:[a,b,member]}, frame=selectionBounds(model.objects,ids);
+  const move=(dx,dy,scale=1,locked)=>snapMove(model,ids,frame,{dx,dy},scale,locked);
+  assert.deepEqual(move(0,0),{dx:-2,dy:-3,guides:{x:640,y:120}});
+  assert.deepEqual(move(18,9),{dx:18,dy:9,guides:{}});
+  assert.deepEqual(move(5,0,1,{x:640}),{dx:-2,dy:-3,guides:{x:640,y:120}});
+  assert.deepEqual(move(7,0,1,{x:640}),{dx:7,dy:-3,guides:{y:120}});
+  assert.deepEqual(move(5,0,.5),{dx:-2,dy:-3,guides:{x:640,y:120}});
+  assert.deepEqual(move(-600,-121),{dx:-602,dy:-123,guides:{x:0,y:0}});
+});
+
+test('smart drag honors page geometry and rounds half-pixel centers without exceeding bounds',async()=>{
+  const {snapMove}=await import('../workbench/selection.mjs');
+  const {w,h}=pageSize('a5');
+  const a={...defaults,id:'a',type:'rect',x:w-27,y:h-24,w:25,h:24};
+  const b={...a,id:'b',x:w-57,y:h-93,w:30,h:25};
+  const ids=new Set(['a']), model={format:'a5',objects:[a,b]};
+  const move=(dx,dy)=>snapMove(model,ids,a,{dx,dy},1);
+  assert.deepEqual(move(99,99),{dx:2,dy:0,guides:{x:w,y:h}});
+  const result=move(-29,-68.5);
+  const moved=transformSelection(model.objects,ids,result,a,pageSize('a5'))[0];
+  assert.equal(moved.x,w-57);assert.equal(moved.y,h-92);
+  assert.deepEqual(result.guides,{x:w-57,y:h-80.5});
 });
 
 test('outline API saves guarded section metadata and keeps persisted page and storyline order aligned',async t=>{

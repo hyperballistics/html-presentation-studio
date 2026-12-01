@@ -66,23 +66,23 @@ function moveUnits(objects,axis,units,offsets){
   }):objects;
 }
 
-// Only stationary boxes are alignment references; attached connectors can move with the selection.
-export function moveGuides(model,ids,tolerance){
-  const frame=selectionBounds(model.objects,ids);
-  if(!frame)return {};
+// Use the raw drag position, not the previous snapped preview, so the pointer stays anchored.
+// A wider release threshold prevents an acquired guide from flickering near the boundary.
+export function snapMove(model,ids,frame,{dx,dy},scale,locked={}){
   const page=pageSize(model.format), stationary=model.objects.filter(o=>!ids.has(o.id)&&o.type!=='arrow');
-  const guides={};
-  for(const [axis,size] of [['x','w'],['y','h']]){
-    const points=r=>[r[axis],r[axis]+r[size]/2,r[axis]+r[size]];
-    const moving=points(frame);
-    const references=[page[size]/2,...stationary.flatMap(points)];
-    let closest=Infinity;
-    for(const ref of references)for(const point of moving){
-      const distance=Math.abs(ref-point);
-      if(distance<=tolerance&&distance<closest){guides[axis]=ref;closest=distance;}
+  const guides={}, change={dx,dy,guides};
+  for(const [axis,size,delta] of [['x','w','dx'],['y','h','dy']]){
+    const max=page[size]-frame[size], origin=limit(frame[axis]+change[delta],0,max);
+    const references=[0,page[size]/2,page[size],...stationary.flatMap(r=>[r[axis],r[axis]+r[size]/2,r[axis]+r[size]])];
+    let best;
+    for(const ref of references)for(const offset of [0,frame[size]/2,frame[size]]){
+      const target=ref-offset, retained=ref===locked[axis], distance=Math.abs(target-origin)*scale;
+      if(target<0||target>max||distance>(retained?8:6))continue;
+      if(!best||(retained&&!best.retained)||(retained===best.retained&&distance<best.distance))best={ref,target,retained,distance};
     }
+    if(best){change[delta]=Math.round(best.target)-frame[axis];guides[axis]=best.ref;}
   }
-  return guides;
+  return change;
 }
 
 // Clip the segment to both axes; the SVG overlay itself covers the entire slide.

@@ -21,6 +21,10 @@ The server binds to loopback only. Keep one writer per workspace and do not prox
 - On a conflicted page, the workbench opens the latest saved source in read-only mode. The banner identifies the workspace and page and shows the draft base and disk revision with their source modification times. Older drafts without recorded base times show an unknown time. Use **处理版本冲突** to switch between **查看最新源文件** and **查看旧草稿** while preserving the draft. **另存草稿副本** exports the draft regardless of the preview. Direct writeback remains blocked during a conflict. Discard only with the author's explicit confirmation.
 - Under **属性 → 文本**, color and bold apply to selected characters, or to the entire text box when no characters are selected. A whole-box change replaces local overrides for that property only. **恢复默认** clears local color overrides in the current scope. These styles live in `slide-model` and carry through playback and export. Check the target workbench supports the range fields before writing them to an existing workspace.
 
+## Smart Drag Alignment
+
+In workbenches with smart alignment, drag a picture, text box, or group near a page or object edge or center line to snap along either axis. The dashed guides are preview-only. Hold `Alt` (`⌥ Option` on Mac) while dragging to bypass snap, then release the key to restore it. Press `Esc` to cancel the drag. Dropping records one undoable draft change; no guides are saved or exported.
+
 ## Written-back Context
 
 In workspaces that support `npm run context`, successful source writes, named checkpoints and outline changes refresh `.runtime/context/PAGE-FACTS.md` rather than rewriting editorial Markdown. Run `npm run context -- check` before cross-page handoff; if the cache is missing or stale, run `npm run context -- sync`. In the editor, use **同步上下文** next to **写回源文件** to do the same check and refresh, with a pending-review count. Neither workflow approves a storyline or reads browser drafts. `check` can pass with pages still awaiting review.

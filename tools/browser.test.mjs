@@ -813,7 +813,7 @@ regression('layer-groups-preserve-stack-and-keyboard-reorder',async({root,open})
   assert.deepEqual(readHTML(await saved(root,first),first).groups,source.groups);
 });
 
-regression('drag-guides-are-preview-only-and-do-not-snap',async({root,open})=>{
+regression('smart-drag-snaps-and-clears-guides-without-writing-source',async({root,open})=>{
   const page=await open(), slide=el(page,'slide');
   const guides=page.locator('#slide .move-guide');
   const line=slide.locator('.move-guide[data-axis="y"]');
@@ -838,14 +838,50 @@ regression('drag-guides-are-preview-only-and-do-not-snap',async({root,open})=>{
   assert.equal(await draft(page,first),undefined);
   await drag(page,from,to);
   await line.waitFor();
+  const edge=slide.locator('[data-edit-id=edge]');
+  assert.equal(await edge.evaluate(node=>node.style.top),'160px');
+  await page.keyboard.down('Alt');
+  assert.equal(await guides.count(),0);
+  assert.ok(Math.abs(parseFloat(await edge.evaluate(node=>node.style.top))-163)<=1);
+  await page.keyboard.up('Alt');
+  await line.waitFor();
   await page.mouse.up();
   const moved=(await draft(page,first)).objects.find(o=>o.id==='edge');
-  assert.ok(Math.abs(moved.y-163)<=1,'must keep pointer geometry rather than snapping to 160');
+  assert.equal(moved.y,160);
   assert.equal(await guides.count(),0);
   await el(page,'undo').click();
   assert.equal(await draft(page,first),undefined);
   assert.deepEqual(readHTML(await saved(root,first),first).objects,source.objects);
 });
+
+const snapPage={...target,format:'wide',id:'p03-snap',title:'吸附测试',objects:[
+  box('snap-image',95,110,100,80,{image,text:'对齐图片'}),
+  box('snap-text',350,200,120,80,{type:'text',text:'对齐文字'}),
+]};
+regression('smart-drag-aligns-images-and-text-at-different-zoom-levels',async({open})=>{
+  const page=await open(), slide=el(page,'slide'), guides=slide.locator('.move-guide');
+  await go(page,snapPage.id);
+  const shift=async(id,dx,dy)=>{
+    const bounds=await slide.locator(`[data-edit-id="${id}"]`).boundingBox();
+    const scale=(await slide.boundingBox()).width/1280;
+    const from=[bounds.x+bounds.width/2,bounds.y+bounds.height/2];
+    await drag(page,from,[from[0]+dx*scale,from[1]+dy*scale]);
+  };
+  await shift('snap-image',254,13);
+  assert.equal(await guides.count(),2);
+  await page.mouse.up();
+  let [img,text]=(await draft(page,snapPage.id)).objects;
+  assert.deepEqual([img.x,img.y],[350,120]);
+  await el(page,'zoom-out').click();
+  await shift('snap-text',1,-77);
+  await guides.first().waitFor();
+  await page.mouse.up();
+  [img,text]=(await draft(page,snapPage.id)).objects;
+  assert.deepEqual([text.x,text.y],[350,120]);
+  assert.equal(await guides.count(),0);
+  assert.equal(await slide.locator('.ProseMirror').count(),0);
+},{extraSection:[snapPage]});
+
 
 
 regression('conditional-export',async({root,open})=>{
