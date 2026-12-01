@@ -914,8 +914,9 @@ async function openPage(id,{discardDraft=false,selectDefault=true}={}) {
       cached=localStorage.getItem(storageKey);
       if(cached){draft=JSON.parse(cached);validate(draft.model,id);}
     } catch {draft=null;storageOK=false;}
-    const changingPage=model?.id!==id;
-    const followFocus=changingPage&&model&&document.activeElement?.dataset.page===model.id;
+    // Initial load restores the outline preference; only navigation reveals a page.
+    const changingPage=Boolean(model)&&model.id!==id;
+    const followFocus=changingPage&&document.activeElement?.dataset.page===model.id;
     source=result; draftBase=draft?.base||result.revision; model=draft?.model||result.model; forked=storageKey!==key;
     draftBaseTime=draft?.base_modified_at??(draftBase===result.revision?result.modified_at:undefined);
     stale=!!draft&&draft.base!==source.revision&&dirty(); history=[];future=[];group='';sampling=null;

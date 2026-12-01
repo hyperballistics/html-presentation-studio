@@ -627,6 +627,28 @@ regression('move-pages-across-sections-and-keep-the-current-draft',async({root,o
   assert.equal(moved.objects.find(o=>o.id==='edge').text,'跨节前保留的草稿');
 },{extraSection:[third,fourth]});
 
+regression('reload-preserves-collapsed-outline-sections',async({open})=>{
+  const page=await open();
+  const firstSection=page.locator(`[data-section="${section}"] details`);
+  const nextSection=page.locator('[data-section="02-export"] details');
+  for(const detail of [firstSection,nextSection])await detail.locator('summary').click();
+  const current=id=>page.locator(`[data-page="${id}"][aria-current="page"]`);
+  for(let i=0;i<2;i++){
+    await page.reload();
+    await current(first).waitFor({state:'attached'});
+    await waitStatus(page,'与源文件一致');
+    assert.equal(await current(first).isHidden(),true,'loading the canvas must not open the first section');
+    assert.equal(await firstSection.evaluate(node=>node.open),false);
+    assert.equal(await nextSection.evaluate(node=>node.open),false);
+  }
+  if(process.env.STUDIO_OUTLINE_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_OUTLINE_SCREENSHOT});
+  // Deliberate navigation still reveals the destination, including across sections.
+  await el(page,'edit-next-page').click();
+  await current(second).waitFor({state:'visible'});
+  await el(page,'edit-next-page').click();
+  await current(third.id).waitFor({state:'visible'});
+},{extraSection:[third]});
+
 regression('editor-page-navigation-follows-outline',async({open})=>{
   const page=await open();
   const thumbnail=id=>page.locator(`[data-page="${id}"]`);
