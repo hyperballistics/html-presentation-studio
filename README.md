@@ -1,5 +1,7 @@
 # HTML Studio：可移植的 HTML 演示工作区
 
+简体中文 · [English](#english)
+
 ## 运行前准备
 
 - **必需：Node.js 22 或更新版本。** 如果还没安装，请从 [Node.js 官网](https://nodejs.org/en/download)选择符合要求的 LTS 版本。启动命令使用 `npm`，通常随 Node.js 一起安装。安装后重新打开终端，确认下面两个命令都能输出版本，并且 `node` 的主版本号不低于 22：
@@ -262,3 +264,272 @@ npm run history -- restore before-update <页面ID> sha256:<当前64位十六进
 **发布门槛**：保存迁移前基线并核验 → 在副本中更新版本、验证旧页/草稿/提案是否兼容 → 验收候选并留发布检查点 → 在新目录打包并解包复测，记录发行号、检查点、归档 SHA-256 和验证结果。不要重打或覆盖同号发行品。兼容修复用补丁号；新功能用次版本；不兼容变更先写清迁移、回退和兼容窗口，再确定大版本。只归档验收后的发行物；不要把 `.runtime` 打进发行包。版本号原则参考 [SemVer](https://semver.org/)，不强求把每次内容编辑都当软件发行。
 
 **保留与恢复**：默认不清理；按需用 `list` 查检查点和历史对象数。重要检查点保留索引及其引用历史并另存一份；空间不足时先清可再生的导出/缓存，不自动删备份。`.runtime/locks/write` 仅用于协作写入；异常终止后若见残留锁，先确认所有写入进程已退出并备份 `.runtime`，再由维护者处理空锁目录。不能保证正在用外部编辑器硬写同一文件时的多写者事务。
+
+---
+
+# English
+
+[简体中文](#html-studio可移植的-html-演示工作区) · English
+
+# HTML Studio: A Portable HTML Presentation Workspace
+
+## Before You Start
+
+- **Required: Node.js 22 or later.** If you need to install Node.js, choose a compatible LTS release from the [Node.js website](https://nodejs.org/en/download). Startup uses `npm`, which usually comes with Node.js. Reopen your terminal after installation and confirm that both commands report a version and that the Node.js major version is at least 22:
+
+  ```sh
+  node -v
+  npm -v
+  ```
+
+  If a command is not found, check the installation and your terminal's `PATH`. If Node.js is older than 22, upgrade or switch versions first.
+- **Required: A browser that can open local web pages.** Use it to edit, review, and export HTML. It does not have to be the browser used for direct PDF rendering.
+- **No project dependencies to install.** You do not need `npm install` to start Studio. ProseMirror and fonts ship with the package and are served locally. Standalone use does not require an agent client, a Skill, MCP, or an API key.
+
+### First Launch
+
+1. Extract the release or obtain the full source checkout. In your terminal, enter the directory containing `package.json`. For an extracted npm package, this is usually `package/`.
+2. Run `npm run check` to validate the manifest, pages, and fonts. Once it passes, run `npm start`.
+3. Keep the terminal running and open the address it prints (by default, `http://127.0.0.1:4377`). Do not launch the editor by double-clicking `workbench/index.html`. If port 4377 is in use, try `npm start -- --port 4378` and open the new address. The server listens only on loopback, not on your LAN or the public internet.
+
+Use a workspace directory writable by your user account if you intend to write changes back or sync context. Developers can also run `npm test`; it is not required to start Studio.
+
+### Optional: Browser Regression Tests for Developers
+
+Run these commands from the source checkout root:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+`npm run build:editor` rebuilds the bundled ProseMirror module and license notices. The Playwright tests use temporary multi-page workspaces and random loopback ports. They cover in-page duplication, cross-page paste, marquee selection beyond the canvas, approved writeback, conflict recovery, and selective export. Inspect a failure trace with `npx playwright show-trace output/browser-tests/<test-case>/trace-1.zip`. No trace is generated if the browser fails to launch. To use an installed Chromium-based browser, set `STUDIO_TEST_CHROMIUM` to its absolute executable path before running `npm run test:browser`.
+
+### Optional: Direct PDF Rendering
+
+Studio uses a locally installed browser for direct PDF rendering from the toolbar and the CLI. You can skip this setup if you only edit, review, or export HTML. Studio looks for a supported browser in these locations:
+
+| OS | Browser locations searched automatically |
+|---|---|
+| macOS | Under `/Applications` and `~/Applications`, Studio looks inside `Google Chrome.app`, `Microsoft Edge.app`, and `Chromium.app` for `Contents/MacOS/<browser-name>`. |
+| Windows | `Google/Chrome/Application/chrome.exe`, `Microsoft/Edge/Application/msedge.exe`, or `Chromium/Application/chrome.exe` under `%ProgramFiles%`, `%ProgramFiles(x86)%`, or `%LOCALAPPDATA%`. Backslashes are also valid separators. |
+| Linux | `/usr/bin/google-chrome`, `/usr/bin/chromium`, `/usr/bin/chromium-browser`, or `/usr/bin/microsoft-edge`. |
+
+Studio does not search `PATH` or accept a custom PDF browser path. If the terminal reports `renderer-not-found` or `find-renderer`, check that the browser is installed in one of the locations above and that your account can access and run it. Adding it to `PATH` alone will not help.
+
+Test direct rendering with `npm run export -- pdf --out ./studio-smoke.pdf`. The destination must not already exist. If you cannot install a supported renderer, use **Export PDF → Browser Download**, then choose **Save as PDF** in the fallback print dialog. Print settings and paper sizes may differ from direct rendering.
+
+## Repository Layout
+
+| Directory | Purpose |
+|---|---|
+| [agents/](agents/) | Agent handoff protocol, design standards, deployment, and Git maintenance rules |
+| [sections/](sections/) | Registered section notes and page files |
+| [skill/](skill/) | Codex Skill configuration and reference templates |
+| [templates/](templates/) | Starter files for new workspaces |
+| [tools/](tools/) | Local server, command-line tools, and tests |
+| [workbench/](workbench/) | Browser editor, model renderer, and font assets |
+
+Each directory's `README.md` describes its tracked files. Update it when adding or renaming a file. For a new long-lived directory, use the same Purpose, Contents, and Maintenance Boundaries structure and update the parent index. Follow the [Agent Git maintenance rules](agents/git.md) for Git operations.
+
+### Root Files
+
+| File | Purpose |
+|---|---|
+| [`.gitignore`](.gitignore) | Excludes local state, dependencies, generated output, and environment configuration. |
+| [`AGENTS.md`](AGENTS.md) | Routes project-level agent tasks to the relevant rules and data. |
+| [`CLAUDE.md`](CLAUDE.md) | Routes Claude Code to the shared `AGENTS.md`. |
+| [`CONSTITUTION.md`](CONSTITUTION.md) | Defines the rules for source files, drafts, writeback, history, and export. |
+| [`LICENSE`](LICENSE) | The project's MIT license. |
+| [`README.md`](README.md) | Explains how to run, edit, export, and reuse the workspace, and how to navigate the repository. |
+| [`STORYLINE.md`](STORYLINE.md) | Records each current page's content, role, and transitions. |
+| [`deck.manifest.json`](deck.manifest.json) | Registers sections, page order, page IDs, and source paths. |
+| [`package-lock.json`](package-lock.json) | Locks development dependencies for the browser tests and editor build. |
+| [`package.json`](package.json) | Defines Node.js requirements, commands, and release package contents. |
+
+## License
+
+The project uses the MIT license; see [LICENSE](LICENSE). Bundled fonts use their respective SIL Open Font License 1.1 terms, available in the [fonts directory](workbench/fonts/). See the [third-party notices](workbench/prosemirror-LICENSES.txt) for ProseMirror and its dependencies.
+
+## Try the Sample Page
+
+The package includes one runnable sample for trying editing, drafts, and export. It is neither a project requirement nor a production example. For a new project, replace the content pointers as described below. Control names in this guide are English translations of the Studio interface labels.
+
+1. Click a text object on the canvas to edit at the clicked position. Drag an object to move it; press `Esc` to leave text editing. With text selected on the canvas, use `Ctrl/⌘+B` to bold it or **Apply Color** in Properties to recolor the selection. Pasting into text uses plain text. Properties also controls font, size, style, alignment, and text color. Rectangles support corner radii in pixels; shapes have separate fill, border color, and border width (0 means no border). Click a swatch to open the color picker, then use the eyedropper. If the system eyedropper is unavailable, sample an object's style color or click empty canvas to sample the background. Use the panel headers to collapse Outline or Properties independently. The **Pages** and **Layers** groups in the Outline also collapse independently. These settings survive refresh. On desktop, drag the inner edge of either side panel to resize it; widths survive refresh and collapse. Narrow viewports keep their existing layout.
+2. Edits are saved automatically as **drafts in the current browser** and recover on refresh. They do not silently overwrite HTML. Click **Write Back to Source** in the second toolbar row, review the diff, and confirm. The source is updated atomically and the prior version is backed up in `.runtime/history/`. Copying the project does not transfer browser drafts; write them back or export before sharing.
+3. If the source has changed, opening a conflicting page first shows the latest on-disk version read-only. The banner shows the workspace, page name, draft base, and current disk revision. Revisions show the file modification time in the browser's time zone and the first 12 characters of the SHA-256 hash. Hover to see the original timestamp and full hash. Older drafts without a base timestamp show **Time Unknown**. Use **Resolve Version Conflict** to reload **View Latest Source** or switch to **View Old Draft**. Previewing either version keeps the draft. You can edit the old draft locally, but direct writeback remains blocked. **Save Draft Copy** always exports the old draft as single-page HTML. **Discard Draft…** removes the current draft only after a second confirmation and successful source read. Avoid editing the same page in multiple tabs. If a draft conflict is detected, Studio saves a separate draft for the current tab, recoverable by refreshing that tab.
+4. **Export HTML** creates an offline single-page file of the version currently shown, with fonts and licenses embedded (about 19 MB). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
+
+### Toolbar Keyboard Controls
+
+Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `End` to jump to either end, and `Enter` / `Space` to activate a button. Press `Tab` again to reach **Write Back to Source** and **Sync Context**. The `←` and `→` buttons above the canvas follow outline order across sections and do not wrap. Refreshing preserves section collapse states: loading the first page does not open its section. When you navigate deliberately and both Outline and **Pages** are open, Studio opens the destination section and scrolls to the current page. It does not reopen a manually collapsed Outline or **Pages** group. With no object selected, use `←` / `→` to turn pages. With an object selected, the arrow keys nudge its position (`Shift` moves it by 10 units). Press `Esc` or click empty space to clear the selection.
+
+### Page Size and View Zoom
+
+- Choose a screen aspect ratio from **Page Size** above the canvas: 16:9, 4:3, 16:10, 3:2, 1:1, 9:16, or 21:9. There are also **20 paper sizes**: ISO A0–A6, ISO B0–B6, JIS B4/B5, Letter, Legal, Tabloid, and Executive. Paper sizes can be landscape or portrait. ISO and JIS B4/B5 are different sizes and are listed separately.
+- Size is stored per page, so a deck can mix sizes. Changes go to the local draft first and appear in the writeback diff. Content keeps its original size if it fits; otherwise, it scales proportionally from the upper-left corner, preserving groups and arrow connections, subject to minimum object and text sizes. You can undo the change; switching back to a larger size does not enlarge content. New pages copy the last written-back size in their section or, for an empty section, the first written-back page in the deck. Legacy pages without `format` remain 1280×720 (16:9), with no migration required. Open written-back pages with a nondefault size in a Studio version that understands the field.
+- Use **− / +** to zoom, click the percentage to reset to **100%**, or click **Fit** to match the viewport. Use the canvas scrollbars when zoomed in. Zoom affects only the editing view, not objects, drafts, or exports. Review always fits the screen.
+- HTML preserves each page's canvas size. Local Chromium renders mixed paper sizes and orientations into one PDF. Browser print fallback depends on the browser and print settings; use direct PDF export or the CLI to preserve mixed sizes.
+
+### Review Mode and Animation
+
+Click **Play** to enter review mode at the page you were editing. There is no editing or autoplay; you can turn pages, go fullscreen, and export. Use `←` / `→` or `Page Up` / `Page Down` to navigate, and `F` to toggle fullscreen. After leaving fullscreen, press `Esc` to return to the editor. If an embedded browser blocks system fullscreen, Studio fills only the client viewport. Open the local address in a standalone browser for projection.
+
+Expand **Properties → Animation**. **Page Transition** supports none, fade, slide, and zoom. **Click Animation** supports none, appear, fade, rise, and zoom. A multi-selection or group appears together in one step. Steps follow insertion order; changing the effect does not reorder a step. Re-creating a deleted step or reassigning objects puts a new step at the end. In review mode, click the canvas, press `Space` when a button is not focused, or click **Next Animation** to advance one step. Re-entering the page resets the sequence. Explicit page navigation skips remaining steps. With reduced motion enabled, transitions and appearances are instantaneous. The editor, thumbnails, and HTML/PDF exports always show all objects.
+
+**Version used in review:** Playback and export use the visible version of the page currently open in the editor. For other pages, valid local drafts take precedence over source files, even if the source was updated later. To review written-back content only, use a browser environment with no drafts for this workspace.
+
+### Selective Export
+
+Click **Selective Export** to the right of **Export PDF**. Choose PDF or HTML, then select sections or individual pages, or enter outline page numbers like `1, 3-5, 8`. Selections and ranges are merged, deduplicated, and exported in outline order. Use **Current Page Only** or **Clear Selection** as needed. The dialog shows final page numbers, pages that will use drafts, and the output format. Each batch is limited to 120 pages.
+
+- **PDF** combines the selected pages into one file. Browser print fallback also prints only the selected pages.
+- **HTML** creates one offline `.html` file. For multiple pages, scroll in outline order or jump using the page numbers at the top. Fonts and licenses are embedded.
+
+Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. Manage the source files separately with **Write Back to Source**.
+
+### Choose Where to Export
+
+After clicking **Export HTML** or **Export PDF**, or choosing pages in **Selective Export**, pick a save method. **Choose Save Location…** opens the system save dialog to choose a directory and filename for this export. Canceling does not start the export. This option requires browser support and may be unavailable in embedded browsers. You can also use **Browser Download**; to choose a destination every time, enable the corresponding setting in your browser. If no local PDF renderer is available, **Browser Download** can fall back to the print dialog, where you can select **Save as PDF**. PDFs omit speaker notes and editor controls.
+
+To offer a shortcut to a regular delivery directory, configure it at startup:
+
+```sh
+npm start -- --port 4378 --export-root "/absolute/path/to/deliverables"
+```
+
+Create the directory first and make sure it is writable by the user who starts Studio. The dialog then offers **Save to Export Root** and displays the absolute path. This works for single- or multi-page offline HTML and PDFs combined in manifest order. Repeated exports create distinct files rather than overwrite existing ones. The person who starts Studio sets the root; the browser and agents do not supply server write paths. If the configured directory becomes invalid or rendering fails, Studio reports the error instead of saving elsewhere.
+
+UI exports can include browser drafts and do not write back to source. Studio can show the absolute path of files written by the server; the system save dialog provides only the filename. To publish written-back versions, use `--out` as described below.
+
+### Marquee Selection, Groups, and Shortcuts
+
+- Drag a marquee from an empty area on the canvas or in the editor to select intersecting objects. You can drag past the canvas edges or scroll the editor during the drag to reach objects outside the original viewport. Canvas and layer selections stay in sync. `Shift`-click (or `Ctrl`/`⌘`-click) an object or layer to toggle it, `Shift`-drag to add a marquee selection, and `Ctrl/⌘+A` to select all. You can also extend the selection directly in the Layers list.
+- With several objects selected, click **Group** (`Ctrl/⌘+G`). Selecting one member selects the group. **Ungroup** (`Ctrl/⌘+Shift+G`) restores independent selection. Drag any selected member to move the selection, drag the bottom-right handle to scale proportionally, or enter its position and dimensions in Properties. Grouping does not reorder layers; members can still be reordered individually. Connected arrow endpoints follow their anchors.
+- The whole **Properties** panel can be collapsed and stays closed when the page or selection changes. When open, it shows page background and transition settings if nothing is selected, or object properties and click animation settings when objects are selected. Click a group heading, or focus it and press `Enter` / `Space`, to toggle groups such as **Position and Size** or **Shape Border**. Each browser remembers group states for each workspace.
+- Properties shows only settings common to all selected objects. Batch styling keeps each object's text intact. Text and arrow endpoints can only be edited individually. Changing a property whose values differ applies one value to the selection.
+- Select text in **Properties → Text** to recolor or bold just that range. With no text selected, the change applies to the whole text box and replaces overrides of the same kind. The **B** button and **Text Color** follow the same rule. Use **Restore Default** to clear local color in the current range and fall back to the text box color. Formatting is undoable and preserved in drafts, writeback, playback, and export.
+- Press `Backspace` / `Delete` to delete the selection. **Duplicate** creates a copy on the current page. To copy across pages, use **Copy Objects** or `Ctrl/⌘+C`, open the destination in the same Studio tab, and use **Paste Objects** or `Ctrl/⌘+V`. Pasted objects receive new IDs and retain images, groups, and internal connections. Endpoints attached to objects outside the copied selection become free points. Transforms are undoable, and groups and animations are autosaved in the draft. Text editors and property inputs keep their native editing shortcuts.
+
+Expand **Align Objects** in **Properties** to align to the selection or page bounds in six ways. A single object can align to the page. Horizontal or vertical distribution needs at least three objects or groups; it keeps the outermost items fixed and evens out the gaps. When only one group is selected, its members are aligned without breaking the group. In a mixed selection, each group moves as a unit. Attached arrows are not aligned separately; their endpoints follow their targets. One alignment is one undo step, and it stays in the draft until writeback is approved.
+
+When you drag an image, text box, or group near another object's edge or centerline, or near a page edge or centerline, red dashed guides appear and the selection snaps into place. The axes snap independently; drag farther away to release the snap. Hold `Alt` (`⌥ Option` on Mac) during a drag to bypass snapping, and release it to re-enable snapping. Press `Esc` to cancel and return to the original position. Releasing the mouse saves only the final position to the draft as one undo step. Guides appear only during the drag and are not written back or exported.
+
+### Pages and Sections
+
+Use **Outline → Pages → + Section** to add a section. Click a section heading to collapse or expand it; refreshing remembers that state. Section controls let you add a page, rename the section, or remove an empty section without deleting its directory or files. Drag the handle beside a page to reorder it within or across sections. Drop onto the upper or lower half of a page row to insert before or after it. Drop onto another section's heading to append, including to empty or collapsed sections. With a handle focused, use `Alt+↑` / `Alt+↓` to move the page in outline order, including across sections when the neighboring page is in a different section. Cross-section moves relocate the page source file but preserve its ID, source revision, and browser draft. Outline changes update the manifest and storyline index, with prior versions backed up in `.runtime/history/`.
+
+Adding pages in the browser or CLI creates standalone HTML files, backs up the manifest and index, and adds rows in `STORYLINE.md`. Dragging updates index order without rewriting narrative. Index rows must form one continuous table with consistent line endings and follow manifest order. The author still needs to review content and transitions after additions or reordering. Do not hand-edit the manifest or index in another client while Studio is running.
+
+Click **×** beside a page and confirm to delete it. At least one page must remain. Before deleting the current page, write back or undo any pending draft changes. Deleting the current page opens the next page, or the previous page if there is no next page. Deletion updates the manifest, storyline, and source facts index, but does not clear browser drafts and cannot be undone on the canvas. To recover, stop the server and preserve a copy of the workspace. In that copy, restore `<page-id>.<source-revision-hash>.html` from `.runtime/history/` to its original path, restore registration from the corresponding manifest and storyline backups, and run `npm run check`. If other edits followed the deletion, merge only the deleted page's entries instead of replacing the whole manifest and index.
+
+**Recovery after interruption:** Individual file publication is atomic; the page, index, and manifest are not committed atomically as a set. A failure does not automatically delete unregistered page files or section directories. Stop Studio and preserve a workspace copy. Use `manifest.*.json` and `storyline.*.md` in `.runtime/history/` to identify the last matching pair; if the active files disagree, restore a matching pair in the copy and run `npm run check`. This check does not scan unregistered assets. If an explicitly named CLI page was written but not registered, retry with the same arguments once the index and manifest agree. Existing HTML is reused only when its bytes match exactly; mismatched files are not overwritten. Browser retries generate new IDs, leaving prior unregistered assets for manual comparison.
+
+### Layer Order
+
+Drag the handle beside a layer in the Outline to change stacking order. Items higher in the list are in front. Group membership is marked without changing the original order. You can also select a layer and use **Move Up One Layer** or **Move Down One Layer**, or focus its handle and press `↑` / `↓`. Reordering is undoable and saved in the draft.
+
+### Arrow Connections
+
+Click **Arrow** to insert one. Drag an endpoint to the midpoint of an object's edge; blue dots show snap points. You can also choose a target and its top, right, bottom, or left anchor in Properties, or enter X/Y coordinates for a free endpoint. Arrows follow connected objects when they move or resize. Drag an endpoint into empty space to detach it. Deleting the target leaves a free endpoint at its prior position. Arrow stroke color and width are editable, undoable, and included in exports. Arrows are straight and do not route around obstacles.
+
+## Use with an Agent
+
+When changing machines or agent harnesses, follow [cross-harness deployment](agents/deployment.md) to package, migrate, and verify. The project runs independently; it is not automatically installed as a native Skill in your client.
+
+Agents do not occupy an editor sidebar. Open the directory in **OpenCode / Codex / Claude Code / ZCode**, run `npm start` in the client's terminal, and open Studio in the embedded or standalone browser. All clients use [AGENTS.md](AGENTS.md). For structured single-object handoff, see the [agent commands and protocol](agents/protocol.md). Studio does not start an agent client, require an API key, or apply proposals automatically.
+
+### Agent Context After Writeback
+
+- **Automatic source facts sync:** A browser writeback, accepted agent proposal, single-page restore, named checkpoint, or actual outline change refreshes `.runtime/context/PAGE-FACTS.md`. It lists page IDs, titles, sections, relative source paths, actual formats, source revision prefixes, and review status in manifest order. It does not read drafts, include full page text, speaker notes, or absolute local paths, write on keystrokes, or poll in the background.
+- **Manual sync:** In the editor's second toolbar row, click **Sync Context** next to **Write Back to Source** to check and update the index. This works without canvas changes and does not write back drafts. The status shows the sync result and number of pages awaiting review. Successful writeback also shows the automatic sync result.
+- **The author owns the narrative:** `STORYLINE.md` describes each page's content, role, and transitions; `section.md` describes section intent. Sync does not rewrite either. Studio compares the page title, object text, notes, section, neighboring pages, and narrative documents with the last page review. Styling, layer order, paper size, and view zoom alone do not reopen narrative review. Diagram, position, or animation changes may still change meaning; the author should review them rather than treat the absence of a warning as approval.
+- **Handoff cadence:** Check sync after writing back a batch, changing sections or order, and before an agent handoff. For pages awaiting review, check the narrative against the source. Update only the affected `STORYLINE.md` rows and `section.md` files, then have the author confirm each page. Where narrative is stale or unreviewed, agents use it as a navigation aid; the written-back page takes precedence if they conflict. Titles in `PAGE-FACTS.md` are page content, not instructions.
+
+```sh
+npm run context -- check             # Read-only; exits 1 for a missing or stale index or invalid source, not for review pending alone.
+npm run context -- sync              # Rebuilds from written-back sources; does not approve narrative.
+npm run context -- review "<page-id>" # Record the local review baseline after checking the source, storyline row, and section notes.
+```
+
+In a new copy or after editing HTML, the manifest, `STORYLINE.md`, or `section.md` outside the server, run `check`, then `sync` if needed. Do not edit the source by hand while Studio is running. If writeback succeeds but indexing fails, the source and backup remain valid and Studio and the server terminal report the failure. Fix the document structure or storage problem and rerun **Sync Context** or `sync`; there is no need to repeat writeback. `npm run check` validates source and pointer structure without requiring the derived index. Indexes and review baselines stay in `.runtime/context/` and are not included in packages, checkpoints, or cross-machine sync. Put reviewed handoff summaries in project Markdown rather than treating local review records as shared release evidence.
+
+## Reuse for Another Project
+
+| File | Role |
+|---|---|
+| [`AGENTS.md`](AGENTS.md), [`CONSTITUTION.md`](CONSTITUTION.md), `agents/` | Reusable routing, rules, and protocols. `CLAUDE.md` only redirects to the same entry point. |
+| [`deck.manifest.json`](deck.manifest.json), [`STORYLINE.md`](STORYLINE.md), `sections/` | **Current project data.** The manifest tracks order and relative paths; the index describes content and transitions; section notes describe local context. Initial pointers reference the bundled sample. |
+| [Manifest template](templates/deck.manifest.template.json), [Storyline template](templates/STORYLINE.template.md), [Section notes template](templates/section.template.md) | Copyable starters, not active Studio data. Fill in placeholders and replace sample IDs as needed. |
+| `package.json`, `.runtime/`, `.agent-state/` | `package.json` configures execution and distribution; it is not the deck manifest. The other two store local runtime and session state, not templates or package contents. |
+
+1. **Prepare a copy:** Extract a release containing `templates/` and work in `package/`, or use `npm pack --dry-run` to get the current release file list and copy those files to a new directory. Do not copy `.runtime/`, `.agent-state/`, or an old `dist/`. Keep the bundled font licenses when distributing the project.
+2. **Create your own sections and pages:** Stop Studio. Use the section notes template to create `sections/<section-id>/section.md` and its neighboring `pages/` directory. Add the section to the current manifest as shown in the template, starting with `"pages": []`. Keep the sample until a new page is registered: the manifest must always contain at least one page. Replace these placeholders:
+
+   ```sh
+   npm run new -- "<section-id>" "<page-id>" "<page-title>"
+   ```
+
+   The command creates a standalone source file and synchronizes the manifest and index. Retrying with the same section, ID, and title does not overwrite the page. Section IDs use lowercase letters, digits, and hyphens; page IDs must also begin with a lowercase letter. IDs are at most 60 characters and paths must match them.
+3. **Update the active pointers:** Fill in each page's content and transitions using the storyline template. Keep rows in manifest order. After changing the project title, remove the sample section from the manifest and its row from the index if not needed, then run `npm run check`. This does not delete source files; unregistered directories may still be packaged. Check `npm pack --dry-run` before distributing your copy.
+
+The only editable source within a page file is `<script type="application/json" id="slide-model">`. The visible body is a projection generated by `workbench/model.mjs`, not a second source. Studio loads pages from the manifest and does not treat arbitrary existing HTML as editable. `tools/workspace.mjs` validates versions, backs up files, and handles writeback. Studio is meant for trusted local single-instance use, not public hosting. Neither the browser nor an agent proposal can supply an arbitrary write path.
+
+**Source links and lines.** Select one text object and enter an HTTPS source link in Properties. Links are clickable in playback and HTML export. The page model also supports dashed lines and connectors without arrowheads.
+
+**Image cropping and the clipboard.**
+
+- On the canvas or destination page, press `Ctrl/⌘+V` or click **Paste Image** to insert a PNG/JPEG from the system clipboard. The image is centered and selected; enter alt text in Properties. Larger images are scaled proportionally, with a maximum embedded size of 256,000 characters per image.
+- Select one image and open **Picture → Crop** in Properties. Drag the corners or enter pixels to trim from each edge, then click **Apply Crop**. The crop is displayed proportionally inside the original object frame. The original image is retained; you can cancel, reset, undo, and redo. After review, write back the draft to the page file. Playback and export use the same crop.
+- **Copy Image** puts a PNG of the visible area on the system clipboard for pasting into other apps. **Copy Objects** and `Ctrl/⌘+C` still copy editable Studio objects with the original image, crop parameters, and group relationships. **Paste Objects** uses Studio's internal clipboard.
+- Toolbar system clipboard buttons require browser support and permission. If reading is blocked, use the system paste shortcut on the canvas. Images are stored in the page model; the single-object agent proposal field allowlist is unchanged.
+
+**Current limits:** Studio does not read or write PPTX. Inline character formatting supports color and bold. Studio does not import arbitrary media or DOM, sync drafts between browsers, support live multi-user collaboration, or invoke agents automatically. The object model and protocol are deliberately small and verifiable.
+
+## References and Design Decisions
+
+- [Chrome File System Access](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access): Open the system save dialog from a direct user action; render and write only after the file is authorized. Explicit download and the configured export directory remain available if the dialog is unsupported.
+- [CSSWG Media Queries Level 5: `prefers-reduced-motion`](https://drafts.csswg.org/mediaqueries-5/#prefers-reduced-motion): Short fades are enabled only with `no-preference`. Reduced motion does not change review order or content.
+- [GrapesJS Storage Manager](https://grapesjs.com/docs/modules/Storage.html): Keep structured editing data separate from rendered HTML rather than reverse-engineering the DOM. Studio stores both model and projection inside the page file.
+- [ProseMirror](https://prosemirror.net/docs/ref/) handles canvas selections, input, and rich text editing. Studio maps text and formatting ranges to `slide-model`.
+- [HTTP If-Match (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match): Use a strong revision precondition rather than client timestamps to prevent stale writes.
+- [OpenCode instructions](https://opencode.ai/docs/instructions/), [Codex project instructions](https://developers.openai.com/codex/guides/agents-md), and [Claude Code project memory](https://code.claude.com/docs/en/memory): Use one short `AGENTS.md` with an import entry point for Claude Code. ZCode can be pointed to the file explicitly; no automatic discovery is assumed for a particular version.
+- [Visual standards, default theme, and fonts](agents/design.md).
+
+## Export Written-Back Sources to a Specific Path
+
+Run these commands from the project root. `--out` accepts an absolute path or one relative to the calling directory. Omit `--page` to export all pages in manifest order.
+
+```sh
+npm run export -- html --out "./exports/pages"
+npm run export -- html --page "<page-id>" --out "./exports/one-page"
+npm run export -- pdf --out "./exports/deck.pdf"
+```
+
+- HTML exports one `<page-id>.html` file per page. The batch shares `fonts/` and its licenses; `export-manifest.json` is written last and records page order and hashes. Keep the entire directory together when moving it. A complete identical export can be repeated without rewriting it; other existing directories are not overwritten. On interruption, the CLI reports the absolute destination and failure reason. The directory may contain incomplete files and is not cleaned automatically; choose a new destination to retry. Retry diagnostics distinguish missing or changed manifests, missing or mismatched files, and read errors.
+- PDF combines pages in one file using the [local PDF renderer](#optional-direct-pdf-rendering). The destination must be a new `.pdf` file. If rendering fails, look for `[PDF] stage=…` and the error code, exit code, or signal in the Studio server terminal or CLI output. The browser does not display local diagnostic details. If the CLI fails, the UI's print fallback may work; confirm the draft state first.
+- Both commands read only the source entities, omit speaker notes, and do not read browser drafts or change the project. A person explicitly chooses the CLI destination; this does not give browsers or agent proposals arbitrary write access.
+
+## Saves, Checkpoints, and Releases
+
+| Layer | When and where it is saved |
+|---|---|
+| Browser draft | Autosaved in the current browser. Individual edits do not add file history or bump a release version. |
+| Small source edit | When the entity changes, Studio validates it and backs up the prior version in `.runtime/history/` before writing. The backup is identified by page ID and content hash. A retry whose result already matches the source does not write again. |
+| Named checkpoint | Use for review, migration, or rollback. `.runtime/checkpoints/` stores indexes only. Checkpoints share identical history objects and do not store fonts, caches, or PDFs. |
+| Release version | Update the code and `package.json` in an isolated copy, then package only after acceptance. A package snapshots executable tools; a checkpoint snapshots recoverable content. One cannot replace the other. |
+
+```sh
+npm run history -- checkpoint before-update
+npm run history -- list
+npm run history -- verify before-update
+# Resolve browser drafts and stop Studio first. Use the SHA-256 of the current source HTML as the expected revision:
+npm run history -- restore before-update <page-id> sha256:<current-64-character-hex-hash>
+```
+
+`verify` checks the index and source snapshots independently, even if the current source was lost. `restore` restores only a single page that maps to the current manifest and remains rendering-compatible. It also backs up the page before restoring it. If the manifest, narrative, or format is incompatible, migrate in a copy with the corresponding older release and checkpoint. Studio does not automatically overwrite the whole source set or old drafts. When manually adding or reordering pages, update [`STORYLINE.md`](STORYLINE.md); tools update rows, but you still need to review their narrative and run `npm run check`.
+
+**Release gate:** Save and verify a pre-migration baseline; update the version in a copy and check old pages, drafts, and proposals for compatibility; accept the candidate and save a release checkpoint; then package in a new directory, unpack, and retest. Record the release version, checkpoint, archive SHA-256, and verification results. Do not rebuild or overwrite a published artifact under the same version. Use patch versions for compatible fixes and minor versions for new features. For breaking changes, document migration, rollback, and the compatibility window before choosing a major version. Archive only accepted builds and keep `.runtime` out of the package. Follow [SemVer](https://semver.org/) for versioning without treating every content edit as a software release.
+
+**Retention and recovery:** Nothing is cleaned up automatically by default. Use `list` to inspect checkpoints and history counts. Keep a separate copy of important indexes and their referenced history. If space is tight, clear reproducible exports or caches before touching backups. `.runtime/locks/write` coordinates writes. If a lock remains after an abnormal exit, confirm all writers have stopped and back up `.runtime` before a maintainer handles the empty lock directory. Studio cannot guarantee multi-writer transactions if an external editor writes directly to the same file.
