@@ -1,5 +1,5 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
-import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
+import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
@@ -176,7 +176,7 @@ function objectNode(o,edit,objects,size,links) {
 }
 function populate(slide,edit=false,page=model,links=!edit) {
   const size=pageSize(page.format);
-  Object.assign(slide.style,{width:`${size.w}px`,height:`${size.h}px`,backgroundColor:page.background});
+  Object.assign(slide.style,{width:`${size.w}px`,height:`${size.h}px`,...pageBackgroundStyle(page)});
   slide.replaceChildren(...page.objects.map(o=>objectNode(o,edit,page.objects,size,links)));
   return slide;
 }
@@ -636,6 +636,10 @@ function inspector(skip) {
   $('object-type').textContent=multiple?'▧':o?symbols[o.type]:'▤';
   $('object-id').textContent=multiple?`${items.length} 个对象`:o?.id||model.id;
   if(skip!==$('swatch-background')) $('swatch-background').value=model.background;
+  const hasBackground=Boolean(model.backgroundImage);
+  $('choose-background').textContent=hasBackground?'替换图片':'选择图片';
+  $('remove-background').hidden=$('background-fit-field').hidden=!hasBackground;
+  $('background-fit').value=model.backgroundFit??'cover';
   if(skip!==$('notes')) $('notes').value=visiblePage().notes;
   let hasMixed=false;
   if(first){
@@ -670,15 +674,9 @@ function inspector(skip) {
   }
   syncTextRangeControls();
   $('mixed-style').hidden=!hasMixed;
-  toolDisabled('group-selection',!multiple||whole);
-  toolDisabled('ungroup-selection',!selectedGroups().length);
   updateAlignmentControls();
   if($('properties').contains(focused)&&focused.closest('[hidden]'))$('toggle-right').focus({preventScroll:true});
-  toolDisabled('duplicate',!items.length);toolDisabled('copy-objects',!items.length);
-  toolDisabled('paste-objects',!objectClipboardEntry);toolDisabled('delete',!items.length);
-  const objects=model.objects;
-  toolDisabled('raise',!objects.some((item,i)=>selection.has(item.id)&&objects[i+1]&&!selection.has(objects[i+1].id)));
-  toolDisabled('lower',!objects.some((item,i)=>selection.has(item.id)&&objects[i-1]&&!selection.has(objects[i-1].id)));
+  for(const [id,command] of toolbarObjectCommands)toolDisabled(id,!command.available());
   toolDisabled('paint',!o||arrow);
   toolDisabled('apply-paint',!allBoxes||!brush);
   canvasHint();
@@ -772,10 +770,11 @@ function endFields(o) {
 function canvasHint() {
   $('slide').classList.toggle('sampling',!!sampling);
 }
-function render(skip) {canvas();resizeScene();renderFormat();layers();inspector(skip);refreshThumb();}
+function render(skip) {closeCanvasMenu();canvas();resizeScene();renderFormat();layers();inspector(skip);refreshThumb();}
 function renderPageVersion() {
   const page=visiblePage();
   $('page-title').textContent=page.title;
+  backgroundStatus('');
   $('file-path').textContent=source.absolute_file??source.file;
   $('edit-tools').inert=previewSource;
   $('workspace').toggleAttribute('data-source-preview',previewSource);
@@ -893,6 +892,7 @@ function tabDraftKey(key){
 }
 async function openPage(id,{discardDraft=false,selectDefault=true}={}) {
   if(busy)return;
+  closeCanvasMenu();
   busy=true;
   if(model&&!discardDraft&&(!stale||!storageOK))persist();else refreshStatus();
   try {
@@ -946,8 +946,10 @@ function insert(type) {
   select([id],false);
   commit(next);
 }
+const canMoveLayer=offset=>model.objects.some((item,i,objects)=>
+  selection.has(item.id)&&objects[i+offset]&&!selection.has(objects[i+offset].id));
 function mutateOrder(offset) {
-  if(busy||pointer)return;
+  if(busy||pointer||!canMoveLayer(offset))return;
   const objects=[...model.objects], indexes=objects.map((_,i)=>i);
   for(const i of offset>0?indexes.reverse():indexes){
     const next=objects[i+offset];
@@ -959,12 +961,13 @@ function remove(){
   if(busy||pointer||!selection.size)return;
   const next=withoutObjects(model,selection);select([],false);commit(next);
 }
+const canGroup=()=>selection.size>1&&!sameGroup();
+const canUngroup=()=>selectedGroups().length>0;
 function groupSelection(makeGroup){
-  if(busy||pointer||(makeGroup?(selection.size<2||sameGroup()):!selectedGroups().length))return;
+  if(busy||pointer||!(makeGroup?canGroup():canUngroup()))return;
   commit(regroup(model,selection,makeGroup));
   announce(makeGroup?`已组合 ${selection.size} 个对象。`:'已取消组合。');
 }
-action('group-selection',()=>groupSelection(true));action('ungroup-selection',()=>groupSelection(false));
 const alignTarget=$('align-target'), alignOptions=$('align-options');
 function updateAlignmentControls(){
   const toPage=alignTarget.value==='page';
@@ -1002,10 +1005,8 @@ const cropDialog=$('crop-dialog'), cropSource=$('crop-source'), cropSurface=$('c
 const cropSides=['left','top','right','bottom'];
 const cropFields=cropSides.map(side=>$(`crop-${side}`));
 let cropSession;
-function imageActionsAvailable(){
-  return model&&!previewSource&&!busy&&!pointer&&!inline&&!layerDrag&&!pageDrag&&!sampling&&
-    $('player').hidden&&!document.querySelector('dialog[open]');
-}
+const objectEditingAvailable=()=>model&&!previewSource&&!busy&&!pointer&&!inline&&!layerDrag&&!pageDrag&&!sampling&&
+  $('player').hidden&&!document.querySelector('dialog[open]');
 function cropBounds(){
   const {sourceW,sourceH}=cropSession;
   const [x,y,right,bottom]=cropFields.map(field=>field.valueAsNumber);
@@ -1027,11 +1028,11 @@ function setCropFields(values){
 }
 async function openCrop(){
   const o=active(), startSource=source;
-  if(!imageActionsAvailable()||!o?.image)return;
+  if(!objectEditingAvailable()||!o?.image)return;
   cropSource.src=o.image;
   try{await cropSource.decode();}
   catch{clipboardFeedback('无法裁剪：图片无法解码。');return;}
-  if(!imageActionsAvailable()||source!==startSource||active()!==o)return;
+  if(!objectEditingAvailable()||source!==startSource||active()!==o)return;
   const {naturalWidth:sourceW,naturalHeight:sourceH}=cropSource;
   if(sourceW>32768||sourceH>32768){clipboardFeedback('无法裁剪：原图尺寸超出支持范围。');return;}
   cropSession={o,sourceW,sourceH};
@@ -1069,7 +1070,6 @@ for(const handle of all('[data-crop-handle]')){
     if(cropSession?.drag?.id===e.pointerId)delete cropSession.drag;
   });
 }
-action('crop-image',openCrop);
 action('crop-reset',()=>setCropFields([0,0,0,0]));
 action('crop-cancel',()=>cropDialog.close());
 action('crop-apply',()=>{
@@ -1095,8 +1095,8 @@ async function picturePNG(o){
   canvas.getContext('2d').drawImage(img,x,y,w,h,0,0,w,h);
   return pngBlob(canvas);
 }
-action('copy-image',async()=>{
-  const o=active();if(!imageActionsAvailable()||!o?.image)return;
+async function copyImage(){
+  const o=active();if(!objectEditingAvailable()||!o?.image)return;
   if(!navigator.clipboard?.write||typeof ClipboardItem!=='function'){
     clipboardFeedback('当前浏览器不支持复制图片到系统剪贴板。');return;
   }
@@ -1106,48 +1106,87 @@ action('copy-image',async()=>{
   }catch(error){
     clipboardFeedback(error instanceof DOMException?'未能复制图片，请检查浏览器剪贴板权限和图片是否可打开。':error.message);
   }
-});
+}
 const clipboardImageTypes=['image/png','image/jpeg'];
 const fitsPageBody=page=>new TextEncoder().encode(JSON.stringify(page)).length<=pageBodyLimit;
+async function encodeRaster(blob,mime='image/png'){
+  const bitmap=await createImageBitmap(blob).catch(()=>{throw new Error('无法解码图片。');});
+  try{
+    const canvas=make('canvas');
+    let scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)), image;
+    // Preserve transparency for PNG and converge to the same per-image limit as the model.
+    do{
+      canvas.width=Math.max(1,Math.floor(bitmap.width*scale));
+      canvas.height=Math.max(1,Math.floor(bitmap.height*scale));
+      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+      image=canvas.toDataURL(mime,.9);scale*=.75;
+    }while(image.length>rasterDataLimit);
+    if(!isRasterImage(image))throw new Error('无法生成内嵌图片。');
+    const {width,height}=canvas;
+    return {image,width,height,resized:width!==bitmap.width||height!==bitmap.height};
+  }finally{bitmap.close();}
+}
+const backgroundEditable=()=>objectEditingAvailable()&&!selection.size;
+function backgroundStatus(message){
+  const status=$('background-status');status.hidden=!message;status.textContent=message;
+}
+let backgroundTicket=0;
+action('choose-background',()=>{if(backgroundEditable())$('background-file').click();});
+on('background-file','change',async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||!backgroundEditable())return;
+  const startSource=source, ticket=++backgroundTicket;
+  const current=()=>ticket===backgroundTicket&&source===startSource&&backgroundEditable();
+  try{
+    const mime=file.type||(/\.png$/i.test(file.name)?'image/png':/\.jpe?g$/i.test(file.name)?'image/jpeg':'');
+    if(!clipboardImageTypes.includes(mime))throw new Error('请选择 PNG 或 JPEG 图片。');
+    if(file.size>32*1024*1024)throw new Error('图片超过 32 MB，请缩小后重试。');
+    const {image}=await encodeRaster(file,mime);
+    if(!current())return;
+    const next={...model,backgroundImage:image};
+    if(!fitsPageBody(next))throw new Error('本页已接近保存容量上限，请减少图片后重试。');
+    commit(next);backgroundStatus('已设置背景图片。');
+  }catch(error){if(current())backgroundStatus(error.message);}
+});
+action('remove-background',()=>{
+  if(!backgroundEditable()||!model.backgroundImage)return;
+  backgroundTicket++;
+  const next={...model};delete next.backgroundImage;delete next.backgroundFit;
+  commit(next);$('choose-background').focus();backgroundStatus('已移除背景图片。');
+});
+on('background-fit','change',e=>{
+  if(!backgroundEditable()||!model.backgroundImage){inspector();return;}
+  const next={...model};
+  if(e.target.value==='contain')next.backgroundFit='contain';else delete next.backgroundFit;
+  commit(next);
+});
 async function importClipboardImage(readBlob){
-  if(!imageActionsAvailable())return;
+  if(!objectEditingAvailable())return;
   const startSource=source;
-  const current=()=>source===startSource&&imageActionsAvailable();
-  let bitmap;
+  const current=()=>source===startSource&&objectEditingAvailable();
   try{
     const blob=await readBlob();
     if(!current())return;
     if(!clipboardImageTypes.includes(blob.type))throw new Error('剪贴板中没有 PNG/JPEG 图片。');
     if(blob.size>32*1024*1024)throw new Error('图片超过 32 MB，请缩小后再复制。');
-    bitmap=await createImageBitmap(blob).catch(()=>{throw new Error('无法解码剪贴板图片。');});
-    const canvas=make('canvas');
-    let scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)), image;
-    // Preserve transparency and converge to the same per-image limit as the model.
-    do{
-      canvas.width=Math.max(1,Math.floor(bitmap.width*scale));
-      canvas.height=Math.max(1,Math.floor(bitmap.height*scale));
-      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-      image=canvas.toDataURL('image/png');scale*=.75;
-    }while(image.length>rasterDataLimit);
-    if(!isRasterImage(image))throw new Error('无法生成内嵌图片。');
+    const {image,width:pixelW,height:pixelH,resized}=await encodeRaster(blob);
     if(!current())return;
     if(model.objects.length>=80)throw new Error('一页最多 80 个对象。');
     const {w:width,h:height}=canvasSize();
-    const fit=Math.min(1,width*.75/canvas.width,height*.75/canvas.height);
-    const w=Math.max(24,Math.round(canvas.width*fit)),h=Math.max(24,Math.round(canvas.height*fit));
+    const fit=Math.min(1,width*.75/pixelW,height*.75/pixelH);
+    const w=Math.max(24,Math.round(pixelW*fit)),h=Math.max(24,Math.round(pixelH*fit));
     const id=`rect-${crypto.randomUUID()}`;
     const object={...defaults,id,type:'rect',x:Math.round((width-w)/2),y:Math.round((height-h)/2),w,h,text:'图片',fill:'transparent',image};
     const next={...model,objects:[...model.objects,object]};
     if(!fitsPageBody(next))throw new Error('当前页已接近保存容量上限，请减少本页图片后重试。');
     select([id],false);commit(next);
     $('slide').focus({preventScroll:true});
-    const resized=canvas.width!==bitmap.width||canvas.height!==bitmap.height;
-    clipboardFeedback(resized?`已粘贴图片，已缩至 ${canvas.width} × ${canvas.height} 像素。`:'已粘贴图片。');
+    clipboardFeedback(resized?`已粘贴图片，已缩至 ${pixelW} × ${pixelH} 像素。`:'已粘贴图片。');
   }catch(error){
     if(current())clipboardFeedback(`无法粘贴图片。${error.message}`);
-  }finally{bitmap?.close();}
+  }
 }
-action('paste-image',()=>{
+function pasteImage(){
   void importClipboardImage(async()=>{
     if(!navigator.clipboard?.read)throw new Error('请在画布上按 Ctrl/⌘+V。');
     const items=await navigator.clipboard.read().catch(()=>{throw new Error('请允许读取剪贴板，或在画布上按 Ctrl/⌘+V。');});
@@ -1157,7 +1196,7 @@ action('paste-image',()=>{
     }
     throw new Error('剪贴板中没有 PNG/JPEG 图片。');
   });
-});
+}
 function copyObjects(){
   if(!model||busy||pointer||inline||!selection.size)return;
   const payload=copy(portableSelection());
@@ -1176,8 +1215,13 @@ function pasteObjects(payload,{duplicate=false,offset=0}={}){
   const objects=fitToPage(payload.objects,ids,canvasSize(),{offset}).map(o=>o.type==='arrow'?
     {...o,id:mapping.get(o.id),from:end(o.from),to:end(o.to)}:{...o,id:mapping.get(o.id)});
   const groups=[...(model.groups??[]),...(payload.groups??[]).map(g=>g.map(id=>mapping.get(id)))];
+  const next={...model,objects:[...model.objects,...objects],...(groups.length?{groups}:{})};
+  if(!fitsPageBody(next)){
+    clipboardFeedback(`无法${verb}：将超过本页写回容量上限。请减少本页图片或对象后重试。`);
+    return;
+  }
   select(mapping.values(),false);
-  commit({...model,objects:[...model.objects,...objects],...(groups.length?{groups}:{})});
+  commit(next);
   $('slide').focus({preventScroll:true});
   clipboardFeedback(duplicate?`已创建 ${count} 个对象的副本。`:`已粘贴 ${count} 个对象。`);
 }
@@ -1186,9 +1230,25 @@ function pasteCopiedObjects(){
   const {payload,page}=objectClipboardEntry;
   pasteObjects(payload,{offset:page===model.id?18:0});
 }
-action('duplicate',()=>{if(selection.size)pasteObjects(portableSelection(),{duplicate:true,offset:18});});
-action('copy-objects',copyObjects);action('paste-objects',pasteCopiedObjects);
-action('raise',()=>mutateOrder(1));action('lower',()=>mutateOrder(-1));action('delete',remove);
+const hasSelection=()=>selection.size>0;
+const hasPicture=()=>Boolean(active()?.image);
+const objectCommands={
+  'group-selection':{available:canGroup,run:()=>groupSelection(true)},
+  'ungroup-selection':{available:canUngroup,run:()=>groupSelection(false)},
+  'copy-objects':{available:hasSelection,run:copyObjects},
+  duplicate:{available:hasSelection,run:()=>pasteObjects(portableSelection(),{duplicate:true,offset:18})},
+  'paste-objects':{available:()=>Boolean(objectClipboardEntry),run:pasteCopiedObjects},
+  'paste-image':{available:()=>true,run:pasteImage},
+  'crop-image':{available:hasPicture,run:openCrop},
+  'copy-image':{available:hasPicture,run:copyImage},
+  raise:{available:()=>canMoveLayer(1),run:()=>mutateOrder(1)},
+  lower:{available:()=>canMoveLayer(-1),run:()=>mutateOrder(-1)},
+  delete:{available:hasSelection,run:remove},
+};
+const toolbarObjectCommands=Object.entries(objectCommands).filter(([id])=>editToolbar.contains($(id)));
+for(const [id,command] of Object.entries(objectCommands))action(id,()=>{
+  if(model&&command.available())command.run();
+});
 action('paint',()=>{const o=active();if(o&&o.type!=='arrow'){brush=Object.fromEntries(formatKeys.map(k=>[k,o[k]]));inspector();announce('已取格式。选择另一个对象后点击刷格式。');}});
 action('apply-paint',()=>{if(brush&&selection.size&&selectedItems().every(o=>o.type!=='arrow'))update(brush);});
 for(const b of toggles)b.onclick=()=>{
@@ -1609,12 +1669,117 @@ on('slide','pointerup',e=>{
 });
 const textControl=el=>el instanceof Element&&(el.isContentEditable||el.matches('input,textarea,select'));
 const objectFocus=el=>el===document.body||$('slide').contains(el)||layerList.contains(el)||$('ribbon').contains(el);
-const canUseObjectActions=e=>model&&!previewSource&&!busy&&!inline&&!pointer&&!layerDrag&&!pageDrag&&!sampling&&$('player').hidden&&
-  !e.defaultPrevented&&!document.querySelector('dialog[open]')&&!textControl(e.target)&&window.getSelection()?.isCollapsed;
+const canUseObjectActions=e=>objectEditingAvailable()&&!e.defaultPrevented&&!textControl(e.target)&&window.getSelection()?.isCollapsed;
 const canEditObjects=e=>canUseObjectActions(e)&&objectFocus(e.target);
 // A click on the outline or page controls can retain focus after the destination page loads.
 const canUseObjectClipboard=e=>canUseObjectActions(e)&&(objectFocus(e.target)||
   (e.target instanceof Element&&e.target.matches('[data-page],#edit-prev-page,#edit-next-page,#crop-image,#copy-image')));
+const canvasMenu=$('canvas-menu'), canvasMenuItems=$('canvas-menu-items'), canvasMenuAnchor=$('canvas-menu-anchor');
+const menuButtons=[...canvasMenuItems.querySelectorAll('button')];
+const menuSeparators=[...canvasMenuItems.querySelectorAll('hr')];
+const nativeMenuFocus='focusGroup' in HTMLElement.prototype;
+const nativePopover=typeof canvasMenu.showPopover==='function';
+const pointAnchor=CSS.supports('position-area:block-end')&&'source' in (window.ToggleEvent?.prototype??{});
+const canvasMenuOpen=()=>nativePopover&&canvasMenu.matches(':popover-open');
+const visibleMenuActions=()=>menuButtons.filter(button=>!button.hidden&&!button.disabled);
+let canvasMenuReturnFocus;
+if(!nativeMenuFocus){
+  canvasMenuItems.setAttribute('role','menu');
+  for(const button of menuButtons){button.setAttribute('role','menuitem');button.tabIndex=-1;}
+}
+function closeCanvasMenu(restoreFocus=false){
+  if(!canvasMenuOpen())return;
+  const returnTo=canvasMenuReturnFocus;
+  canvasMenu.hidePopover();
+  if(restoreFocus)(returnTo?.isConnected?returnTo:$('slide')).focus({preventScroll:true});
+}
+function openCanvasMenu(e,keyboard=false){
+  const slide=$('slide');
+  if(!nativePopover||!slide.contains(e.target)||!canUseObjectActions(e))return;
+  e.preventDefault();
+  closeCanvasMenu();
+  const hit=e.target.closest('[data-edit-id]');
+  if(hit&&!selection.has(hit.dataset.editId))selectObject(hit.dataset.editId);
+  if(!keyboard&&!hit&&!e.target.closest('.resize,[data-end]'))select();
+  canvasMenuReturnFocus=keyboard?e.target:slide;
+  if(!keyboard)slide.focus({preventScroll:true});
+
+  const objectMenu=selection.size>0;
+  for(const button of menuButtons){
+    const id=button.dataset.command, available=objectCommands[id].available();
+    if(id==='paste-objects'||id==='paste-image')button.hidden=objectMenu;
+    else if(['group-selection','ungroup-selection','crop-image','copy-image'].includes(id))button.hidden=!available;
+    else button.hidden=!objectMenu;
+    button.disabled=!available;
+  }
+  for(const separator of menuSeparators){
+    separator.hidden=!menuButtons.some(button=>!button.hidden&&separator.dataset.after.split(' ').includes(button.dataset.command));
+  }
+
+  const bounds=slide.getBoundingClientRect();
+  const selectedBounds=keyboard?slide.querySelector('.selection')?.getBoundingClientRect():null;
+  const width=document.documentElement.clientWidth, height=document.documentElement.clientHeight;
+  const x=keyboard?Math.max(6,Math.min(width-6,(selectedBounds??bounds).left+8)):e.clientX;
+  const y=keyboard?Math.max(6,Math.min(height-6,(selectedBounds??bounds).top+8)):e.clientY;
+  canvasMenu.style.left='';
+  canvasMenu.style.top='';
+  canvasMenu.toggleAttribute('data-anchor',pointAnchor);
+  if(pointAnchor){
+    canvasMenuAnchor.style.left=`${x}px`;
+    canvasMenuAnchor.style.top=`${y}px`;
+  }
+  canvasMenu.showPopover({source:canvasMenuAnchor});
+  // If anchor positioning is unavailable or neither side fits, flip and clamp to the viewport.
+  const rect=canvasMenu.getBoundingClientRect();
+  if(!pointAnchor||rect.left<6||rect.top<6||rect.right>width-6||rect.bottom>height-6){
+    canvasMenu.removeAttribute('data-anchor');
+    const fitPoint=(point,size,limit)=>Math.max(6,Math.min(limit-size-6,point+size<=limit-6?point:point-size));
+    canvasMenu.style.left=`${fitPoint(x,rect.width,width)}px`;
+    canvasMenu.style.top=`${fitPoint(y,rect.height,height)}px`;
+  }
+  visibleMenuActions()[0]?.focus({preventScroll:true});
+}
+canvasMenu.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-command]');
+  if(!button||button.hidden||button.disabled||!canUseObjectActions(e))return;
+  const command=objectCommands[button.dataset.command];
+  if(!command.available())return;
+  const returnTo=canvasMenuReturnFocus, previousSelection=multiKey();
+  closeCanvasMenu(true);
+  command.run();
+  if(document.activeElement!==document.body&&!canvasMenu.contains(document.activeElement))return;
+  const slide=$('slide');
+  // Rendering replaces canvas handles. Restore the equivalent handle only for the same selection.
+  const handle=returnTo?.matches('.resize')?'.resize':returnTo?.dataset.end?`[data-end="${returnTo.dataset.end}"]`:null;
+  const replacement=handle&&previousSelection===multiKey()?slide.querySelector(handle):null;
+  (replacement??slide).focus({preventScroll:true});
+});
+canvasMenu.addEventListener('keydown',e=>{
+  // Menu navigation must never move objects, clear selection, or flip slides.
+  e.stopPropagation();
+  if(e.key==='Escape'||e.key==='Tab'){
+    if(e.key==='Escape')e.preventDefault();
+    closeCanvasMenu(true);
+    return;
+  }
+  const items=visibleMenuActions(), index=items.indexOf(document.activeElement);
+  const step=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;
+  const next=e.key==='Home'?0:e.key==='End'?items.length-1:
+    step&&!nativeMenuFocus?(index+step+items.length)%items.length:-1;
+  if(next<0)return;
+  e.preventDefault();
+  items[next]?.focus();
+});
+on('slide','contextmenu',e=>openCanvasMenu(e));
+on('slide','keydown',e=>{
+  if(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey))openCanvasMenu(e,true);
+});
+document.addEventListener('focusin',e=>{
+  if(!canvasMenu.contains(e.target))closeCanvasMenu();
+});
+on('stage','scroll',()=>closeCanvasMenu());
+window.addEventListener('resize',()=>closeCanvasMenu());
+
 const objectClipboard='application/x-html-studio-object-v1', selectionClipboard='application/x-html-studio-selection-v2';
 document.addEventListener('copy',e=>{
   if(!canUseObjectClipboard(e)||!e.clipboardData)return;
@@ -2092,12 +2257,12 @@ action('confirm-discard',async()=>{
 });
 window.addEventListener('beforeunload',e=>{if(model&&dirty()&&!storageOK){e.preventDefault();e.returnValue='';}});
 function changes(before,after) {
-  const lines=[]; const show=(v,k)=>k==='image'&&v?`内嵌图片（${v.length} 字符）`:typeof v==='string'?v:JSON.stringify(v);
+  const lines=[]; const show=(v,k)=>['image','backgroundImage'].includes(k)&&v?`内嵌图片（${v.length} 字符）`:typeof v==='string'?v:JSON.stringify(v);
   const compare=(keys,a,b,label)=>{
     const changed=keys.filter(k=>!same(a[k],b[k]));
     if(changed.length)lines.push(label,...changed.map(k=>`  ${k}\n    − ${show(a[k],k)}\n    + ${show(b[k],k)}`));
   };
-  compare(['title','format','background','notes','transition','clickReveal','groups'],before,after,'页面');
+  compare(['title','format','background','backgroundImage','backgroundFit','notes','transition','clickReveal','groups'],before,after,'页面');
   const previousIds=new Set(before.objects.map(o=>o.id)), nextIds=new Set(after.objects.map(o=>o.id));
   const order=(page,retained)=>page.objects.filter(o=>retained.has(o.id)).map(o=>o.id).join(' → ');
   const oldOrder=order(before,nextIds), newOrder=order(after,previousIds);

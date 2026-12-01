@@ -7,7 +7,7 @@ import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {makeServer} from './serve.mjs';
-import {defaults, pageSize, readHTML, renderHTML, THEME} from '../workbench/model.mjs';
+import {defaults, pageBodyLimit, pageSize, readHTML, renderHTML, THEME} from '../workbench/model.mjs';
 
 const first='p01-browser', second='p02-browser', section='01-browser';
 const folder=`sections/${section}`, pageFile=id=>`${folder}/pages/${id}.html`;
@@ -132,6 +132,171 @@ regression('copy-and-paste',async({root,open})=>{
   await el(page,'undo').click();assert.equal(await layers(page).count(),0);
 });
 
+regression('canvas-context-menu-selection-and-keyboard',async({root,open})=>{
+  const page=await open(), slide=el(page,'slide'), menu=el(page,'canvas-menu');
+  const command=id=>menu.locator(`[data-command="${id}"]`);
+  const object=id=>slide.locator(`[data-edit-id="${id}"]`);
+  const bounds=await slide.boundingBox();
+  const point=(x,y)=>[bounds.x+x*bounds.width/1280,bounds.y+y*bounds.height/720];
+  const rightClick=async(x,y)=>{
+    await page.mouse.click(...point(x,y),{button:'right'});
+    await menu.waitFor({state:'visible'});
+  };
+  await drag(page,point(24,24),point(1275,715));await page.mouse.up();
+  assert.equal(await selected(page).count(),4);
+  await rightClick(1200,660);
+  assert.equal(await selected(page).count(),4);
+  assert.equal(await command('crop-image').isVisible(),false);
+  await page.waitForFunction(()=>document.activeElement?.dataset.command==='group-selection');
+  if(process.env.STUDIO_MENU_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_MENU_SCREENSHOT});
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.command),'ungroup-selection');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await draft(page,first),undefined);
+  await page.keyboard.press('Home');await page.keyboard.press('Enter');
+  await menu.waitFor({state:'hidden'});
+  assert.deepEqual((await draft(page,first)).groups,[source.objects.map(o=>o.id)]);
+  await page.keyboard.press('Shift+F10');
+  await command('ungroup-selection').click();
+  assert.equal((await draft(page,first)).groups,undefined);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.deepEqual((await draft(page,first)).groups,[source.objects.map(o=>o.id)]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await layer(page,'picture').click();
+  await rightClick(1200,660);
+  assert.deepEqual(await selected(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.layer)),['edge']);
+  await command('raise').click();
+  assert.equal((await draft(page,first)).objects.at(-1).id,'edge');
+  await rightClick(1200,660);
+  assert.equal(await command('raise').isDisabled(),true);
+  await page.keyboard.press('Escape');
+  const handle=slide.locator('.resize');
+  await handle.press('Shift+F10');
+  await command('lower').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await handle.evaluate(node=>node===document.activeElement),true);
+  await page.keyboard.press('Shift+F10');
+  await menu.waitFor();
+  await page.keyboard.press('Escape');
+  await rightClick(1200,660);
+  await command('duplicate').click();
+  assert.equal(await layers(page).count(),5);
+  await slide.press('Shift+F10');
+  await command('delete').click();
+  assert.equal(await layers(page).count(),4);
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.equal(await layers(page).count(),5);
+  await page.keyboard.press('ControlOrMeta+z');
+  await rightClick(1200,660);
+  await command('copy-objects').click();
+  await go(page,second);
+  await slide.click({button:'right'});
+  await command('paste-objects').click();
+  assert.equal((await draft(page,second)).objects[0].text,'贴边对象');
+  await slide.press('Shift+F10');
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await slide.evaluate(node=>node===document.activeElement),true);
+  assert.equal(await selected(page).count(),1);
+  await slide.press('Shift+F10');
+  await page.keyboard.press('Tab');
+  assert.equal(await menu.isVisible(),false);
+
+  await go(page,first);
+  await object('edge').click();
+  const editor=slide.locator('.inline-editor');
+  await editor.waitFor();
+  assert.equal(await editor.evaluate(node=>node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))),true);
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await editor.isVisible(),true);
+  assert.deepEqual(readHTML(await saved(root,first),first),source);
+});
+
+regression('canvas-context-menu-image-actions-and-viewport',async({open})=>{
+  const page=await open(), slide=el(page,'slide'), menu=el(page,'canvas-menu');
+  const command=id=>menu.locator(`[data-command="${id}"]`);
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  const picture=slide.locator('[data-edit-id="picture"]');
+  await picture.click({button:'right'});
+  await command('ungroup-selection').click();
+  await page.keyboard.press('Escape');
+  await picture.click({button:'right'});
+  await command('crop-image').click();
+  await el(page,'crop-dialog').waitFor();
+  assert.equal(await el(page,'crop-dialog').evaluate(dialog=>dialog.contains(document.activeElement)),true);
+  await el(page,'crop-cancel').click();
+  await picture.click({button:'right'});
+  await command('copy-image').click();
+  await el(page,'clipboard-status').getByText('已复制图片到系统剪贴板。').waitFor();
+  await go(page,second);
+  await slide.click({button:'right'});
+  assert.equal(await command('paste-objects').isDisabled(),true);
+  await command('paste-image').click();
+  await el(page,'clipboard-status').getByText('已粘贴图片。',{exact:true}).waitFor();
+  assert.ok((await draft(page,second)).objects[0].image.startsWith('data:image/png'));
+
+  await slide.evaluate(node=>node.dispatchEvent(new MouseEvent('contextmenu',{
+    bubbles:true,cancelable:true,button:2,clientX:innerWidth-2,clientY:innerHeight-2,
+  })));
+  const rect=await menu.boundingBox(), viewport=page.viewportSize();
+  assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=viewport.width&&rect.y+rect.height<=viewport.height);
+  await page.locator('body').click({position:{x:8,y:8}});
+  assert.equal(await menu.isVisible(),false);
+});
+
+// Pad a tiny PNG to exercise JSON capacity without oversized image dimensions.
+const capacityImage=`data:image/png;base64,${Buffer.concat([
+  Buffer.from(image.split(',')[1],'base64'),Buffer.alloc(170_000),
+]).toString('base64')}`;
+const capacityPage={id:'p03-capacity',title:'写回容量',background:THEME.paper,backgroundImage:capacityImage,notes:'',
+  objects:[box('large-picture',100,100,160,120,{text:'容量测试图片',image:capacityImage})]};
+regression('object-clipboard-capacity-and-recovery-of-older-draft',async({open})=>{
+  const page=await open(), id=capacityPage.id;
+  await go(page,id);
+  await layer(page,'large-picture').click();
+  await el(page,'duplicate').click();
+  const accepted=await draft(page,id);
+  assert.equal(accepted.objects.length,2);
+  assert.ok(Buffer.byteLength(JSON.stringify(accepted))<pageBodyLimit);
+  const selection=await selected(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.layer));
+  await el(page,'duplicate').click();
+  await el(page,'clipboard-status').getByText('无法创建副本：将超过本页写回容量上限。',{exact:false}).waitFor();
+  assert.deepEqual(await draft(page,id),accepted);
+  assert.deepEqual(await selected(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.layer)),selection);
+
+  await el(page,'copy-objects').click();
+  await go(page,second);
+  await el(page,'paste-objects').click();
+  assert.equal((await draft(page,second)).objects.length,1);
+  await el(page,'copy-objects').click();
+  await go(page,id);
+  const menu=el(page,'canvas-menu');
+  await el(page,'slide').press('Escape');
+  await el(page,'slide').press('Shift+F10');
+  await menu.locator('[data-command="paste-objects"]').click();
+  await el(page,'clipboard-status').getByText('无法粘贴：将超过本页写回容量上限。',{exact:false}).waitFor();
+  assert.deepEqual(await draft(page,id),accepted);
+  assert.equal(await selected(page).count(),0);
+
+  const legacy={...accepted,objects:[...accepted.objects,{...accepted.objects[0],id:'legacy-duplicate'}]};
+  assert.ok(Buffer.byteLength(JSON.stringify(legacy))>pageBodyLimit);
+  await page.evaluate(({id,legacy})=>{
+    const key=Object.keys(localStorage).find(key=>key.startsWith('html-studio:v1:')&&key.endsWith(`:${id}`));
+    const saved=JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key,JSON.stringify({...saved,model:legacy}));
+  },{id,legacy});
+  await page.reload();
+  await page.locator(`[data-page="${first}"][aria-current="page"]`).waitFor();
+  await go(page,id);
+  assert.equal(await layers(page).count(),3);
+  await layer(page,'legacy-duplicate').click();
+  await el(page,'delete').click();
+  assert.deepEqual(await draft(page,id),accepted);
+  await review(page);
+  await approve(page,200,id);
+  await waitStatus(page,'与源文件一致');
+},{extraSection:[capacityPage]});
+
 regression('crop-picture-and-copy-visible-pixels-via-system-clipboard',async({root,open})=>{
   const page=await open();
   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
@@ -247,6 +412,82 @@ async function approve(page,status,id=first){
   const response=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(`/api/pages/${id}`));
   await el(page,'approve').click();assert.equal((await response).status(),status);
 }
+
+regression('page-background-image-stays-behind-objects-and-survives-writeback',async({root,open})=>{
+  const page=await open(), slide=el(page,'slide'), file=el(page,'background-file');
+  const color=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundImage);
+  const data=await page.evaluate(mime=>{
+    const canvas=document.createElement('canvas');canvas.width=480;canvas.height=200;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#d7e9fb';ctx.fillRect(0,0,480,200);
+    ctx.fillStyle='#93bfe5';ctx.fillRect(0,140,480,60);ctx.fillRect(365,24,65,100);
+    return canvas.toDataURL(mime);
+  },'image/png');
+  await go(page,second);
+  const chosen=page.waitForEvent('filechooser');await el(page,'choose-background').click();
+  await (await chosen).setFiles({name:'background.png',mimeType:'image/png',buffer:Buffer.from(data.split(',')[1],'base64')});
+  await waitStatus(page,'草稿已自动保存');
+  const imported=await draft(page,second);
+  assert.match(imported.backgroundImage,/^data:image\/png;base64,/);
+  assert.deepEqual(imported.objects,[]);
+  assert.match(await color(slide),/data:image\/png/);
+  assert.equal(await slide.evaluate(node=>getComputedStyle(node).backgroundSize),'cover');
+  assert.equal(await color(page.locator(`[data-page="${second}"] .slide`)),await color(slide));
+  await el(page,'background-fit').selectOption('contain');
+  assert.equal((await draft(page,second)).backgroundFit,'contain');
+  await file.setInputFiles({name:'bad.png',mimeType:'image/png',buffer:Buffer.from('invalid PNG')});
+  await el(page,'background-status').getByText('无法解码图片。').waitFor();
+  assert.equal((await draft(page,second)).backgroundImage,imported.backgroundImage);
+  const jpeg=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;return canvas.toDataURL('image/jpeg');
+  });
+  await file.setInputFiles({name:'replacement.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg.split(',')[1],'base64')});
+  await el(page,'background-status').getByText('已设置背景图片。').waitFor();
+  assert.match((await draft(page,second)).backgroundImage,/^data:image\/jpeg/);
+  await el(page,'undo').click();
+  assert.equal((await draft(page,second)).backgroundImage,imported.backgroundImage);
+  await el(page,'remove-background').click();
+  assert.equal(await color(slide),'none');
+  assert.equal(await draft(page,second),undefined);
+  await el(page,'undo').click();
+  await go(page,first);assert.equal(await color(slide),'none');
+  await go(page,second);assert.match(await color(slide),/data:image\/png/);
+  assert.equal(readHTML(await saved(root,second),second).backgroundImage,undefined);
+  if(process.env.STUDIO_QA_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'page-background.png')});
+  await el(page,'add-text').click();
+  assert.equal(await el(page,'page-fields').isHidden(),true);
+  assert.equal(await slide.locator('[data-edit-id]').count(),1);
+  await el(page,'present').click();
+  assert.equal(await color(el(page,'present-slide')),await color(slide));
+  await el(page,'close-present').click();
+  await review(page);
+  assert.match(await el(page,'diff').innerText(),/backgroundImage[\s\S]*内嵌图片/);
+  assert.doesNotMatch(await el(page,'diff').innerText(),/base64/);
+  await approve(page,200,second);await waitStatus(page,'与源文件一致');
+  await page.reload();await waitStatus(page,'与源文件一致');await go(page,second);
+  const persisted=readHTML(await saved(root,second),second);
+  assert.equal(persisted.backgroundImage,imported.backgroundImage);
+  assert.equal(persisted.backgroundFit,'contain');
+  assert.equal(await slide.evaluate(node=>getComputedStyle(node).backgroundSize),'contain');
+  const htmlPath=join(root,'background-export.html');
+  const download=async id=>{
+    await el(page,id).click();
+    const pending=page.waitForEvent('download',{timeout:30_000});
+    await el(page,'choose-export-download').click();
+    return pending;
+  };
+  await (await download('export')).saveAs(htmlPath);
+  const offline=await browser.newContext({offline:true});
+  try{
+    const exported=await offline.newPage();await exported.goto(pathToFileURL(htmlPath).href);
+    assert.equal(await color(exported.locator('.slide')),await color(slide));
+    assert.equal(await exported.locator('.slide').evaluate(node=>getComputedStyle(node).backgroundSize),'contain');
+  }finally{await offline.close();}
+  if(process.env.STUDIO_BACKGROUND_PDF){
+    await (await download('edit-export-pdf')).saveAs(process.env.STUDIO_BACKGROUND_PDF);
+    const bytes=await readFile(process.env.STUDIO_BACKGROUND_PDF);
+    assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+  }
+});
 
 regression('writeback-and-backup',async({root,open})=>{
   const page=await open(), original=await saved(root,first);

@@ -169,11 +169,13 @@ export function setReveal(model,ids,effect) {
 }
 
 export function validate(model, pageId = model?.id) {
-  req(exact(model,['id','title','background','notes','objects',...['transition','clickReveal','groups','format'].filter(k=>Object.hasOwn(model??{},k))]) && typeof model.id === 'string' && idPattern.test(model.id) && model.id === pageId, '页面 ID 或字段不匹配。');
+  req(exact(model,['id','title','background','notes','objects',...['transition','clickReveal','groups','format','backgroundImage','backgroundFit'].filter(k=>Object.hasOwn(model??{},k))]) && typeof model.id === 'string' && idPattern.test(model.id) && model.id === pageId, '页面 ID 或字段不匹配。');
   const size=pageSize(model.format);
   req(size&&(!Object.hasOwn(model,'format')||typeof model.format==='string'),'页面尺寸无效。');
   const {w:width,h:height}=size;
   req(text(model.title,100) && isHexColor(model.background) && text(model.notes,4000), '页面属性无效。');
+  req(!Object.hasOwn(model,'backgroundImage')||isRasterImage(model.backgroundImage),'页面背景图片须为本地 PNG/JPEG（数据不超过 256000 字符）。');
+  req(!Object.hasOwn(model,'backgroundFit')||(model.backgroundImage&&['cover','contain'].includes(model.backgroundFit)),'页面背景图片填充方式无效。');
   req(Array.isArray(model.objects) && model.objects.length <= 80, '对象数需在 0–80 之间。');
   const found = new Map();
   for (const o of model.objects) {
@@ -294,6 +296,12 @@ function renderRaster(o,alt) {
   const styles=rasterCropStyles(o.crop);
   return `<div style="${cropBoxCSS}"><div style="${styles.frame}">${image(styles.image)}</div></div>`;
 }
+// Shared by the live canvas, thumbnails, player and all static projections.
+export function pageBackgroundStyle(page) {
+  return {backgroundColor:page.background,backgroundImage:page.backgroundImage?`url("${page.backgroundImage}")`:'',
+    backgroundSize:page.backgroundImage?(page.backgroundFit??'cover'):'',
+    backgroundPosition:page.backgroundImage?'center':'',backgroundRepeat:page.backgroundImage?'no-repeat':''};
+}
 export function renderSlide(model) {
   validate(model);
   const size=pageSize(model.format);
@@ -311,7 +319,9 @@ export function renderSlide(model) {
     }).join(''):content;
     return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${o.image?renderRaster(o,content):o.href?`<a class="source-link" href="${escape(o.href)}" target="_blank" rel="noopener noreferrer" aria-label="${content}（新标签页打开）" title="新标签页打开">${styled}</a>`:styled}</div>`;
   }).join('\n');
-  return `<section class="slide" data-page-id="${model.id}" aria-label="${escape(model.title)}" style="background-color:${model.background}">
+  const background=Object.entries(pageBackgroundStyle(model)).filter(([,value])=>value)
+    .map(([key,value])=>`${key.replace(/[A-Z]/g,l=>'-'+l.toLowerCase())}:${value}`).join(';');
+  return `<section class="slide" data-page-id="${model.id}" aria-label="${escape(model.title)}" style="${escape(background)}">
 ${blocks}
 </section>`;
 }

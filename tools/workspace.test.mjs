@@ -9,7 +9,7 @@ import {publishHTMLDirectory} from './export-files.mjs';
 import {exportPDF} from './pdf.mjs';
 import {openWorkspace,revision} from './workspace.mjs';
 import {updateContext} from './context.mjs';
-import {proposalFor,renderHTML,renderPDFSource,readHTML,defaults,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
+import {proposalFor,renderHTML,renderDeckHTML,renderPDFSource,readHTML,defaults,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
 import {selectionBounds,boxHits,transformSelection,fitToPage,alignSelection} from '../workbench/selection.mjs';
 import {editorDocument,editorTextFields} from '../workbench/rich-text.mjs';
 const id='p01-fixture', section='01-test', folder=`sections/${section}`, name=`${folder}/pages/${id}.html`;
@@ -742,6 +742,25 @@ test('bounded raster data is editable geometry, persisted, and projected into HT
   image.text='照片';image.type='text';assert.throws(()=>validate(model),/字段/);
 });
 
+
+test('page background embeds only bounded raster data and shares the static projection',()=>{
+  const model={...original,backgroundImage:pngData,backgroundFit:'contain'};
+  const html=renderHTML(model);
+  assert.deepEqual(readHTML(html,id),model);
+  const projection=html.match(/<section class="slide"[^>]+>/)[0];
+  assert.match(projection,/background-size:contain;background-position:center;background-repeat:no-repeat/);
+  for(const output of [renderPDFSource([model],''),renderDeckHTML([model],{title:'Deck',embeddedFaces:'',licenses:''})]){
+    assert.ok(output.includes(projection));
+    assert.match(output,/img-src data:/);
+  }
+  assert.match(renderHTML({...original,backgroundImage:pngData}),/background-size:cover/);
+  assert.doesNotMatch(renderHTML(original),/background-image/);
+  for(const url of ['https://example.invalid/photo.png','data:image/svg+xml;base64,AAAA',pngData+'A'.repeat(256_000)]){
+    assert.throws(()=>validate({...original,backgroundImage:url}),/背景图片须/);
+  }
+  assert.throws(()=>validate({...original,backgroundFit:'contain'}),/填充方式/);
+  assert.throws(()=>validate({...model,backgroundFit:'stretch'}),/填充方式/);
+});
 
 test('dashed connectors can omit the arrowhead without moving the endpoint',()=>{
   const connector={...arrow,lineOnly:true,dashed:true};

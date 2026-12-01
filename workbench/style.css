@@ -35,21 +35,59 @@ button,input,textarea,select {font:inherit;color:inherit} button,input,select,te
 .tool-group #paint[data-ready]{background:#dcebf8;border-color:#9bbad1;color:#0b2545}
 #present{color:var(--accent);background:#f2f7fb;border-color:#bdd4e7}
 #delete:hover:not([aria-disabled=true]){color:#963b19;background:#fff3ec}
-.document-tools{min-inline-size:0;border-inline-start:1px solid var(--line);padding-inline-start:8px}
-.ribbon-save{justify-content:flex-end;flex-wrap:wrap;gap:5px}
-:is(.tool-group,.ribbon-save) button[aria-disabled=true]{opacity:.52;cursor:default}
-.ribbon-save #save[aria-disabled=true]{opacity:1;color:#5c6066;background:#e9eff5;border-color:#d6e1ed}
-#sync-context[data-syncing]{color:var(--accent);opacity:1;cursor:progress}
-@media(prefers-reduced-motion:no-preference){#sync-context[data-syncing] .ui-icon{animation:sync-turn .85s linear infinite}@keyframes sync-turn{to{transform:rotate(360deg)}}}
-#context-status{contain:inline-size;min-block-size:1.35em;margin-block-start:2px;text-align:end;font-size:11px;line-height:1.35;color:#276755;overflow-wrap:anywhere}
-#context-status.warn{color:#963b19}
+/* Document actions stay together while the editing tools wrap. */
+.document-tools {
+  min-inline-size:0;
+  padding-inline-start:12px;
+}
+.ribbon-save {justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.ribbon-save button {
+  gap:6px;
+  min-block-size:34px;
+  padding-inline:10px;
+  border-radius:7px;
+}
+.tool-group button[aria-disabled=true] {opacity:.52;cursor:default}
+.ribbon-save button[aria-disabled=true],
+.ribbon-save #save[aria-disabled=true]:hover {
+  color:var(--muted);
+  background:#e9eff5;
+  border-color:#d6e1ed;
+  cursor:default;
+}
+.ribbon-save button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#sync-context:not([aria-disabled=true]) {color:#173b59;background:#fff}
+#sync-context[data-syncing] {color:var(--accent);background:#f2f7fb;cursor:progress}
+@media (hover:hover) {
+  #sync-context:hover:not([aria-disabled=true]) {color:var(--accent);background:#f2f7fb}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #sync-context[data-syncing] .ui-icon {animation:sync-turn .85s linear infinite}
+  @keyframes sync-turn {to{transform:rotate(360deg)}}
+}
+#context-status {
+  contain:inline-size;
+  text-align:end;
+  font-size:12px;
+  line-height:1.35;
+  color:#276755;
+  overflow-wrap:anywhere;
+}
+#context-status:not(:empty) {margin-block-start:4px}
+#context-status.warn {color:#963b19}
 .compact-tool .ui-icon{display:none}
+.format-tool .ui-icon{display:block}
 @media(min-width:781px) and (max-width:1050px){
   .compact-tool .ui-icon{display:block}.compact-tool span{display:none}
   .tool-separator{margin-inline:2px}.tool-group button{padding-inline:5px}
 }
 @media(max-width:780px){
-  .ribbon{grid-template-columns:minmax(0,1fr);gap:5px}.document-tools{border-inline-start:0;padding-inline-start:0;border-block-start:1px solid var(--line);padding-block-start:5px}
+  .ribbon {grid-template-columns:minmax(0,1fr);gap:6px}
+  .document-tools {
+    padding-inline-start:0;
+    border-block-start:1px solid var(--line);
+    padding-block-start:7px;
+  }
 }
 @media(pointer:coarse){
   :is(.delivery-actions,.tool-group,.ribbon-save) button{min-block-size:40px;min-inline-size:38px}
@@ -89,6 +127,7 @@ button,input,textarea,select {font:inherit;color:inherit} button,input,select,te
   .topbar{flex-wrap:wrap;gap:6px}.top-actions{margin:0;width:100%;flex-wrap:wrap;gap:7px;justify-content:space-between}
   .delivery-actions button,.ribbon-save button{padding-inline:7px}
   .edit-tools{column-gap:1px}.tool-separator{margin-inline:2px}
+  .ribbon .tool-group {flex-wrap:wrap;max-inline-size:100%}
   .workspace{display:flex;flex-direction:column}.left-panel{border-right:0}.left-closed .left-panel .sidebar-header{justify-content:space-between;padding-inline:12px 9px}.left-closed .left-panel h2{display:block}
   .outline-body{max-height:none}.outline{max-height:144px;overflow:auto}.outline .thumb{max-width:192px}.layers{max-height:150px;overflow:auto}
 
@@ -285,3 +324,15 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 [data-crop-handle=tr],[data-crop-handle=bl]{cursor:nesw-resize}
 .crop-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-block:10px}
 #crop-status{color:#893e22}
+
+/* The point anchor and menu use viewport coordinates, independent of canvas zoom. */
+#canvas-menu-anchor{position:fixed;width:0;height:0;pointer-events:none}
+#canvas-menu{position:fixed;inset:auto;margin:0;padding:4px;width:156px;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 6px 22px #0b254529}
+#canvas-menu[data-anchor]{position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline}
+#canvas-menu button{display:block;width:100%;min-height:28px;border:0;border-radius:4px;background:transparent;padding:3px 9px;text-align:start;color:inherit;font:inherit}
+#canvas-menu button:enabled:hover{background:var(--soft)}
+#canvas-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--soft)}
+#canvas-menu button:disabled{color:var(--muted);opacity:.65}
+#canvas-menu button.canvas-menu-delete:enabled{color:#ae0d1b}
+#canvas-menu hr{margin:4px 5px;border:0;border-top:1px solid var(--line)}
+@supports not selector(:popover-open){#canvas-menu{display:none}}

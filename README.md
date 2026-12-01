@@ -141,9 +141,17 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 - 在右侧「属性 → 文本」选中文字后，改色或加粗只影响所选片段；没有选中文字时，统一修改整个文本框，并覆盖同类局部样式。字形区的 **B** 和「文字色」遵循同一规则。点「恢复默认」可清除当前范围的局部颜色，让文字重新使用文本框的默认颜色。样式可撤销，并随草稿、写回、播放与导出保留。
 - 按 `Backspace` / `Delete` 删除选区。「创建副本」在当前页生成一份副本。要跨页复制，先点「复制对象」或按 `Ctrl/⌘+C`，在同一工作台标签页打开目标页，再点「粘贴对象」或按 `Ctrl/⌘+V`。粘贴会生成新 ID，保留所复制的图片、组合与内部连线，指向未复制对象的端点转为自由点。变换可撤销，组合和动画随草稿自动保存。文本与属性输入框保留原生编辑快捷键。
 
+- 右击画布中的已选对象会保留整个选区，右击其他对象会选中该对象或其所属组合。菜单可组合或取消组合、复制、创建副本、调整层序和删除。选中单张图片时可裁剪或复制图片，右击空白画布可粘贴对象或系统剪贴板图片。画布获得焦点后可用 `Shift+F10` 或菜单键打开，使用方向键选择，按 `Esc` 返回画布。文字编辑区保留系统右键菜单。
+
 在右侧「属性」展开「对齐对象」，可按选区或页面边界做六向对齐；单个对象可对齐到页面。水平或垂直等距至少需要三个对象或组合，固定两端、均分间隙。只选中一个组合时，对齐其成员并保留组合；同时选中多个对象或组合时，每个组合按整体移动。连到其他对象的箭头不会单独参与对齐，连接端随目标移动。一次对齐可一次撤销，只保存到草稿，直到确认写回。
 
 拖动图片、文本框或组合时，靠近其他对象的边缘、中心线，或页面边界、中线，会出现红色虚线并自动吸附。横纵方向独立对齐，拉远即可脱离；拖动中按住 `Alt`（Mac 上的 `⌥ Option`）可暂时关闭吸附，松开该键即恢复。按 `Esc` 可取消拖动并回到原位。松开鼠标后只保存最终位置到草稿，可一次撤销；虚线只在拖动时显示，不会写回或导出。
+
+### 页面背景图片
+
+点画布空白处取消对象选择，在右侧「属性 → 页面背景」点「选择图片」，选取本机 PNG 或 JPEG。「填满页面」会等比铺满并从中央裁切；「显示全图」会等比完整显示，留白由页面底色填充。可随时替换或移除图片，移除后保留原底色。
+
+背景不是对象，不占图层，不参与框选或对齐，只影响当前页。图片自动缩小到内嵌容量限制，随草稿保存，可撤销；确认写回后才更新源文件。缩略图、播放、离线 HTML 和 PDF 使用相同的背景设置，无需原图片文件。
 
 ### 页码与分节
 
@@ -412,9 +420,17 @@ UI exports can include browser drafts and do not write back to source. Studio ca
 - Select text in **Properties → Text** to recolor or bold just that range. With no text selected, the change applies to the whole text box and replaces overrides of the same kind. The **B** button and **Text Color** follow the same rule. Use **Restore Default** to clear local color in the current range and fall back to the text box color. Formatting is undoable and preserved in drafts, writeback, playback, and export.
 - Press `Backspace` / `Delete` to delete the selection. **Duplicate** creates a copy on the current page. To copy across pages, use **Copy Objects** or `Ctrl/⌘+C`, open the destination in the same Studio tab, and use **Paste Objects** or `Ctrl/⌘+V`. Pasted objects receive new IDs and retain images, groups, and internal connections. Endpoints attached to objects outside the copied selection become free points. Transforms are undoable, and groups and animations are autosaved in the draft. Text editors and property inputs keep their native editing shortcuts.
 
+- Right-click a selected object to keep the full selection, or right-click another object to select it or its group. Use the menu to group or ungroup, copy, duplicate, reorder, or delete objects. A single selected image also offers crop and copy-image actions. Right-click empty canvas to paste objects or an image from the system clipboard. With the canvas focused, open the menu with `Shift+F10` or the Menu key, navigate with the arrow keys, and press `Esc` to return to the canvas. Text editing keeps the native context menu.
+
 Expand **Align Objects** in **Properties** to align to the selection or page bounds in six ways. A single object can align to the page. Horizontal or vertical distribution needs at least three objects or groups; it keeps the outermost items fixed and evens out the gaps. When only one group is selected, its members are aligned without breaking the group. In a mixed selection, each group moves as a unit. Attached arrows are not aligned separately; their endpoints follow their targets. One alignment is one undo step, and it stays in the draft until writeback is approved.
 
 When you drag an image, text box, or group near another object's edge or centerline, or near a page edge or centerline, red dashed guides appear and the selection snaps into place. The axes snap independently; drag farther away to release the snap. Hold `Alt` (`⌥ Option` on Mac) during a drag to bypass snapping, and release it to re-enable snapping. Press `Esc` to cancel and return to the original position. Releasing the mouse saves only the final position to the draft as one undo step. Guides appear only during the drag and are not written back or exported.
+
+### Page Background Images
+
+Click empty canvas to clear the object selection, then use **Properties → Page Background → Choose Image** to select a local PNG or JPEG. **Fill Page** scales proportionally to cover the page and crops from the center; **Fit Entire Image** shows the full image proportionally and fills any unused area with the page color. You can replace or remove the image at any time. Removing it keeps the original background color.
+
+A background image is not an object: it uses no layer, is excluded from marquee selection and alignment, and affects only the current page. Studio scales it down to fit the embed limit. The image is saved in the draft and can be undone; the source changes only after approved writeback. Thumbnails, playback, offline HTML, and PDF use the same background settings without needing the original image file.
 
 ### Pages and Sections
 
