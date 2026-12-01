@@ -7,6 +7,7 @@
 | 打开、编辑、播放审阅或导出 | [README](README.md) |
 | 单对象 Agent 交接 | [协议](agents/protocol.md) → 指定的 `.runtime/requests/<id>.json`；回执已含目标对象，不预读整页或源码 |
 | 某页内容或叙事 | [叙事索引](STORYLINE.md) → [清单](deck.manifest.json) → 目标页；仅在需要分节意图时读对应 `section.md` |
+| 撰写或审校面向高管、决策者或客户的中文演示文案 | 动笔前读[随包 Elite 指引](skill/references/elite-business-style.template.md)；已读同版指引不重复加载，不依赖本机另装 Skill |
 | 跨页交接、规格或叙事新鲜度 | [上下文同步](README.md#写回后的-agent-上下文) → 工具栏「同步上下文」或 `npm run context -- check` / `sync` → `.runtime/context/PAGE-FACTS.md`；待复核时只核对相关实体与叙事 |
 | 初始化或复用本包 | [复用步骤与模板](README.md#复用于下一个项目)；模板不是当前项目事实 |
 | 打包或部署到其他 Harness | [跨 Harness 部署](agents/deployment.md) → 按需读[客户端入口](agents/protocol.md) |

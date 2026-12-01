@@ -24,6 +24,14 @@
 3. **发行物为资产**：HTML Studio 发行文件放在 Skill 的 `assets/` 下，作为可复制模板，不作为自动加载上下文。
 4. **目标工作区自治**：Skill 只负责路由和初始化；编辑、导出和写回遵循目标工作区自己的 `AGENTS.md` 与协议。
 5. **单写者**：不要在维护源内运行或编辑用户的演示内容；先复制到任务自有目录。
+6. **单一维护源**：入口和参考文档在本目录维护，安装版 `SKILL.md` 与 `references/*.md` 由模板生成。本机安装版有改良时，只回收审查过的模板差异，不复制整个已安装目录或其中的生成资产。
+7. **培训流程只接契约**：备课与课程主文档由上游维护；Studio 只实现已确认的目标页面组。[制作指引](references/training-slide-production.template.md)独立可用，不打包也不强制安装 `$training-slide-copy`。
+
+## Elite 文案预加载与依赖
+
+Studio Skill 入口内置简短的 Elite 写作基线；涉及高管、决策者或客户的中文演示文案时，动笔或审校前再读随包的 [Elite 完整演示指引](references/elite-business-style.template.md)。纯排版、播放、导出及维护不读完整指引。未安装 Studio Skill 的 Agent 可从工作区 `AGENTS.md` 路由到同一指引。
+
+独立 `$elite-business-style` 是通用写作规范；Studio 随包版本是面向幻灯片的适配，不调用也不要求安装独立 Skill，不加浏览器脚本、npm 依赖或联网步骤。`$training-slide-copy` 管课程内容与契约；Elite 管表达；Studio 管页面实现、审批写回与交付。三者之间没有必须安装的依赖链。升级通用风格时检查并择需同步相应差异，不逐字覆盖 Studio 适配版。
 
 ## 构建流程
 
@@ -39,7 +47,7 @@ html-presentation-studio/
 1. 创建上述目录。
 2. 将本目录中的模板文件复制到对应位置并去掉 `.template` 后缀。
 3. 从干净的 HTML Studio 发行文件生成 `assets/html-presentation-studio-template/`。排除 `.runtime/`、`.agent-state/`、`dist/`、`.DS_Store`、导出件和本机状态。
-4. 保留字体与许可证；保留 `templates/` 初始化样板；保留工具与工作台源码。
+4. 保留字体与许可证、`templates/` 初始化样板、工具与工作台源码。保留已预构建的 ProseMirror 模块、适配器和许可文件，以及供维护者重建的构建脚本。Skill 资产另从同版源码补齐 `package-lock.json`；不要假定 `npm pack` 会带上锁文件。
 5. 校验 Skill frontmatter、`openai.yaml` 和相对路径。
 6. 复制 `assets/` 模板到临时目录，运行 `npm run check` 和 `npm test`。
 7. 涉及 UI 改动或视觉交付时，启动本地服务并按目标任务的验收要求检查浏览器渲染。

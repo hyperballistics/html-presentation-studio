@@ -12,6 +12,7 @@
 | [`elite-business-style.template.md`](elite-business-style.template.md) | 适用于高管、决策者及客户演示的中文文案规则与改写示例。 |
 | [`new-workspace.template.md`](new-workspace.template.md) | 说明如何从发行模板创建并验证独立工作区。 |
 | [`operations.template.md`](operations.template.md) | 补充工作区命令、上下文同步和故障处理。 |
+| [`training-slide-production.template.md`](training-slide-production.template.md) | 将课程 Markdown 的指定页面组落实为 Studio 幻灯片并交付离线 HTML。 |
 | [`verification.template.md`](verification.template.md) | 规定结构检查、浏览器检查与导出视觉验收的边界。 |
 
 ## 维护边界

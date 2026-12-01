@@ -13,6 +13,7 @@ html-presentation-studio/
 │   ├── elite-business-style.md
 │   ├── new-workspace.md
 │   ├── operations.md
+│   ├── training-slide-production.md
 │   └── verification.md
 └── assets/
     └── html-presentation-studio-template/
@@ -52,11 +53,12 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 ## Progressive Disclosure
 
 1. Codex sees only the Skill name and description.
-2. When selected, it loads only `SKILL.md` for routing and invariants.
+2. When selected, `SKILL.md` provides routing, invariants, and the short Elite copy baseline.
 3. It reads one task reference only when that task occurs:
-   - `elite-business-style.md` for executive-facing Chinese presentation copy;
+   - `elite-business-style.md` before writing or reviewing executive-facing Chinese presentation copy. It is a bundled Studio adaptation, not a separately installed Skill or a workbench dependency;
    - `new-workspace.md` for creating a workspace;
    - `operations.md` for unresolved command or lifecycle questions;
+   - `training-slide-production.md` for implementing a contracted training slide group in Studio;
    - `verification.md` for visual or export checks.
 4. For existing workspaces, it follows the target `AGENTS.md`, manifest, narrative index, target page, or request receipt as needed.
 5. It does not read the entire bundled template as context; it copies the asset when a new workspace is needed.
@@ -65,6 +67,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 
 - Distribute the Skill folder as a self-contained archive.
 - Keep fonts and their licenses together.
+- Include the prebuilt `workbench/prosemirror.bundle.mjs`, `workbench/rich-text.mjs`, and `workbench/prosemirror-LICENSES.txt` with the template. Keep `tools/bundle-editor.mjs` and include `package-lock.json` from the matching source checkout; `npm pack` omits the lockfile. Launching the bundled workbench does not require installing development dependencies.
 - Exclude `.runtime/`, `.agent-state/`, caches, build outputs, logs, local checkpoints, private histories, and generated exports.
 - Do not include machine-specific absolute paths, environment values, credentials, or private project content.
 - Keep the bundled example generic and replaceable.
@@ -74,7 +77,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 
 After packaging or installation:
 
-1. Validate the Skill frontmatter and invocation policy.
+1. Validate the Skill frontmatter and invocation policy. Confirm each routed reference is present under `references/` with its `.template` suffix removed.
 2. Copy the bundled template to a clean temporary directory.
 3. Run the structural check command.
 4. Run integration tests when tool permissions allow.
