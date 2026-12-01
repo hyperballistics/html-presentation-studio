@@ -5,6 +5,7 @@
 | 任务 | 最小读集 |
 |---|---|
 | 打开、编辑、播放审阅或导出 | [README](README.md) |
+| 把已确认的课程 Markdown 落成 Studio 页面组 | [培训页面制作指引](skill/references/training-slide-production.template.md) → 指定组的逐页契约和目标工作区实体，不扩展到相邻组 |
 | 单对象 Agent 交接 | [协议](agents/protocol.md) → 指定的 `.runtime/requests/<id>.json`；回执已含目标对象，不预读整页或源码 |
 | 某页内容或叙事 | [叙事索引](STORYLINE.md) → [清单](deck.manifest.json) → 目标页；仅在需要分节意图时读对应 `section.md` |
 | 撰写或审校面向高管、决策者或客户的中文演示文案 | 动笔前读[随包 Elite 指引](skill/references/elite-business-style.template.md)；已读同版指引不重复加载，不依赖本机另装 Skill |

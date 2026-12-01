@@ -10,9 +10,10 @@
 |---|---|
 | [`README.md`](README.md) | 索引按任务读取的 Skill 参考模板。 |
 | [`elite-business-style.template.md`](elite-business-style.template.md) | 适用于高管、决策者及客户演示的中文文案规则与改写示例。 |
+| [`elite/`](elite/) | 两种安装版共享的通用写作原则、商务改写示例、CEO 采访及口播示例，按任务读取。 |
 | [`new-workspace.template.md`](new-workspace.template.md) | 说明如何从发行模板创建并验证独立工作区。 |
 | [`operations.template.md`](operations.template.md) | 补充工作区命令、上下文同步和故障处理。 |
-| [`training-slide-production.template.md`](training-slide-production.template.md) | 将课程 Markdown 的指定页面组落实为 Studio 幻灯片并交付离线 HTML。 |
+| [`training-slide-production.template.md`](training-slide-production.template.md) | 从已确认的课程契约制作指定页面组，按要求在 Studio 审阅或交付文件。 |
 | [`verification.template.md`](verification.template.md) | 规定结构检查、浏览器检查与导出视觉验收的边界。 |
 
 ## 维护边界

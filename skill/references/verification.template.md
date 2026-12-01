@@ -18,6 +18,7 @@ Use this reference only when HTML UI, layout, interaction, player behavior, or a
 
 - Target pages render without overlap, clipped controls, blank canvases, or broken assets.
 - Interaction relevant to the change works: selection, edit, layer movement, player navigation, or animation as applicable.
+- For canvas text editing, verify click-to-caret, multiline input, Chinese IME, plain-text paste and Studio undo/redo. Apply bold and color to a selection, confirm adjacent text retains its styling, and verify a collapsed selection applies formatting to the whole box. Approve writeback in the temporary copy, then reload and verify the text and style ranges persist.
 - For editor page navigation, use a temporary multi-page copy: verify button and arrow-key navigation across sections, outline scroll-follow without reopening a closed outline, first/last limits, object nudging when selected, and draft recovery on return. Collapse the first section, reload, and check that the canvas loads without opening the section. Explicit navigation should still reveal the destination section when the outline and page list are open. Keep the bundled single-page example unchanged.
 - For cross-section page moves, drag before and after another page and onto a collapsed or empty section. Verify the page ID, source revision, and browser draft survive, and the next approved writeback resolves to the new file path. Check that the manifest and storyline order match.
 - Verify page deletion in a temporary copy: cancel, last-page guard, draft guard, fallback page, and source backup.

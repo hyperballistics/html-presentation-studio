@@ -67,7 +67,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 
 - Distribute the Skill folder as a self-contained archive.
 - Keep fonts and their licenses together.
-- Include the prebuilt `workbench/prosemirror.bundle.mjs`, `workbench/rich-text.mjs`, and `workbench/prosemirror-LICENSES.txt` with the template. Keep `tools/bundle-editor.mjs` and include `package-lock.json` from the matching source checkout; `npm pack` omits the lockfile. Launching the bundled workbench does not require installing development dependencies.
+- Include the prebuilt `workbench/prosemirror.bundle.mjs`, its `workbench/prosemirror-LICENSES.txt`, and the editor adapter. Keep `package-lock.json` and the build script for maintainers. The bundled workbench starts without installing development dependencies.
 - Exclude `.runtime/`, `.agent-state/`, caches, build outputs, logs, local checkpoints, private histories, and generated exports.
 - Do not include machine-specific absolute paths, environment values, credentials, or private project content.
 - Keep the bundled example generic and replaceable.
@@ -77,7 +77,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 
 After packaging or installation:
 
-1. Validate the Skill frontmatter and invocation policy. Confirm each routed reference is present under `references/` with its `.template` suffix removed.
+1. Validate the Skill frontmatter and invocation policy.
 2. Copy the bundled template to a clean temporary directory.
 3. Run the structural check command.
 4. Run integration tests when tool permissions allow.
