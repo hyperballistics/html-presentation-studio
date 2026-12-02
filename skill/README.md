@@ -27,6 +27,10 @@
 6. **单一维护源**：入口和参考文档在本目录维护，安装版 `SKILL.md` 与 `references/*.md` 由模板生成。本机安装版有改良时，只回收审查过的模板差异，不复制整个已安装目录或其中的生成资产。
 7. **培训流程只接契约**：备课与课程主文档由上游维护；Studio 只实现已确认的目标页面组。[制作指引](references/training-slide-production.template.md)独立可用，不打包也不强制安装 `$training-slide-copy`。
 
+## 协作 SOP 与角色
+
+[协作 SOP](references/sop/README.md)定义目标工作区、工单与 Skill 的优先级，以及从课程契约到 G3、D5、D6 的交接。复审抽取当前门禁卡；页型样例按需，八条走查仅用于校准。同一发行的工作区与安装版包含同一套参考，既有工作区仍以其入口所指版本为准。播放、导出、纯排版和单对象交接保持原最小读集。
+
 ## Elite 文案预加载与依赖
 
 Studio Skill 入口内置简短的 Elite 写作基线；涉及高管、决策者或客户的中文演示文案时，动笔或审校前再读随包的 [Elite 完整演示指引](references/elite-business-style.template.md)。纯排版、播放、导出及维护不读完整指引。未安装 Studio Skill 的 Agent 可从工作区 `AGENTS.md` 路由到同一指引。
@@ -42,11 +46,12 @@ html-presentation-studio/
 ├── agents/openai.yaml
 ├── references/*.md
 ├── references/elite/*.md
+├── references/sop/*.md
 └── assets/html-presentation-studio-template/
 ```
 
 1. 创建上述目录。
-2. 将本目录中的模板文件复制到对应位置并去掉 `.template` 后缀。原样复制 `references/elite/`，使相对链接在源码与安装版中都能解析。
+2. 将本目录中的模板文件复制到对应位置并去掉 `.template` 后缀。原样复制 `references/elite/` 和 `references/sop/`，使相对链接在源码与安装版中都能解析。
 3. 从干净的 HTML Studio 发行文件生成 `assets/html-presentation-studio-template/`。排除 `.runtime/`、`.agent-state/`、`dist/`、`.DS_Store`、导出件和本机状态。
 4. 保留字体与许可证、`templates/` 初始化样板、工具与工作台源码。保留已预构建的 ProseMirror 模块、适配器和许可文件，以及供维护者重建的构建脚本。Skill 资产另从同版源码补齐 `package-lock.json`；不要假定 `npm pack` 会带上锁文件。
 5. 校验 Skill frontmatter、`openai.yaml` 和相对路径。
@@ -58,5 +63,6 @@ html-presentation-studio/
 - Skill 配置校验：frontmatter 有唯一 `name`、有效 `description`，无未替换占位符。
 - 调用策略：`allow_implicit_invocation: true`，且支持 `$html-presentation-studio` 显式调用。
 - 模板自测：临时副本通过 `npm run check` 与 `npm test`。
+- 角色路由：同一发行的 `references/sop/` 在工作区包与 Skill 参考目录逐字节一致；变动称谓要核对[权威术语表](references/sop/roles-and-handoff.md)、阶段卡和判例。实测目标客户端接续一份已批准章工单，另用一个单对象请求检查不会走章协作或 `--apply`。静态检查不算客户端实测。
 - 可移植性：配置和分享文档不含用户主目录、机器名、本机端口承诺、私有项目名或本地会话 ID。
 - 分层报告：配置校验、结构/功能测试、浏览器视觉检查、人工视觉验收分别记录。

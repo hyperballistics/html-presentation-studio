@@ -14,7 +14,7 @@ npm run export -- html --out <directory>
 npm run export -- pdf --out <file.pdf>
 ```
 
-The server binds to loopback only. Keep one writer per workspace and do not proxy it.
+The server binds to loopback only. Use one workbench instance per workspace, one designated writer per page, and serialized edits to shared files such as the manifest and storyline. Do not proxy the workbench or edit source files by hand while it is running.
 
 ## Draft Conflicts and Text Formatting
 

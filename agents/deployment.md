@@ -26,7 +26,9 @@
    ```
 
    校验失败则先停止，不启动服务。`context -- sync` 从已写回源重建本机事实索引，不确认叙事。工作台无需 `npm install`、MCP 或工作台 API Key；仅在本机回环地址运行一个服务实例。用浏览器打开终端打印的地址；需要 PDF 直出时，按 [PDF 浏览器查找说明](../README.md#可选配置-pdf-直出)核对本机安装位置。
-3. 按 [Agent 交接协议的客户端入口表](protocol.md)加载规则：Codex / OpenCode 使用 `AGENTS.md`；Claude Code 有 `CLAUDE.md` 转引；ZCode 显式让 Agent 读取 `AGENTS.md` 和 `agents/protocol.md`。自动加载不可用时，也可使用显式提示。确认 Agent 读到的是目标包，而非父目录或原工作区的规则。
+3. 加载目标包的项目入口：Codex / OpenCode 使用 `AGENTS.md`；Claude Code 有 `CLAUDE.md` 转引；在 ZCode 或自动加载不可用时，显式让 Agent 读取目标包的 `AGENTS.md`。随后按任务路由，**仅在单对象任务中读协议**及指定请求。确认 Agent 没有用父目录或源工作区的规则替代目标包。
+
+**分章协作（按需）**：在目标客户端打开项目入口，再读[随包 SOP](../skill/references/sop/README.md)。按[角色与交接](../skill/references/sop/roles-and-handoff.md)的「续接一行」传目标工作区、章工单、接手角色／阶段和章回执等最小上下文。有原生角色权限时按范围配置，没有时用独立会话；接手先验证可访问的版本，必要时请发出方提供获准的同版材料，或由实播核验者补证。不要开放服务端口或绕过权限。本包不自动创建角色、派单或更改客户端权限。
 
 **验收分开记**：解包后的 `npm run check` / `npm test`、浏览器打开示例页、目标客户端实际加载规则是三件不同的事。未亲测的客户端不要记为已通过。
 

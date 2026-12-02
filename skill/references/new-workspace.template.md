@@ -6,7 +6,7 @@ Use this reference only when creating a new portable HTML presentation workspace
 
 Source: `assets/html-presentation-studio-template`, resolved relative to the Skill folder.
 
-The bundled template is the Skill's maintenance source. Do not edit it, generate into it, or run a long-lived service inside it.
+The bundled template is a released copy, not the Skill's maintenance source or a working deck. Do not edit it, generate into it, or run a long-lived service inside it.
 
 ## Procedure
 

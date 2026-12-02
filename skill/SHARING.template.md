@@ -13,6 +13,7 @@ html-presentation-studio/
 │   ├── elite-business-style.md
 │   ├── new-workspace.md
 │   ├── operations.md
+│   ├── sop/
 │   ├── training-slide-production.md
 │   └── verification.md
 └── assets/
@@ -44,9 +45,9 @@ Do not encode this workflow in global agent instructions or broad tool configura
 - Use the Skill for portable HTML presentation workspace tasks: creation, model-based editing, review, export, verification, or agent-mediated single-object proposals.
 - Use `$html-presentation-studio` for explicit invocation.
 - Copy the bundled template to a task-owned directory before editing user content.
-- For an existing workspace, follow that workspace's `AGENTS.md` and load only the files it points to.
-- Do not expose the workbench to a network, run multiple writers, or automatically approve writeback.
-- Treat the user as the final approver of content, layout, and source mutation.
+- For an existing workspace, start at its `AGENTS.md`. Never substitute installed rules for the workspace's rules or ticket version. Compatible installed references may supplement methods, not permissions or approval steps.
+- Keep one loopback workbench instance, one writer per page, and serialize writes to shared metadata. Do not expose the workbench to a network or automatically approve writeback.
+- Keep chapter decisions with the designated user roles: `用户（主编）` approves the chapter scope; `用户（终审人）` makes the D5 release decision. An approved ticket can authorize the producer to write a working candidate after G2; this is not G3 acceptance or release approval. Single-object proposals still require the user to apply them explicitly.
 
 Do not use the Skill for ordinary websites, applications, PPTX authoring, unrelated HTML generation, or documents that do not need the workspace contract.
 
@@ -58,6 +59,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
    - `elite-business-style.md` before writing or reviewing executive-facing Chinese presentation copy. It is a bundled Studio adaptation, not a separately installed Skill or a workbench dependency;
    - `new-workspace.md` for creating a workspace;
    - `operations.md` for unresolved command or lifecycle questions;
+   - `sop/README.md` for chapter-based collaboration, gate review, or rework; load the active role, stage, and applicable gate card only. Examples are task-specific; replay materials are for calibration, not routine production;
    - `training-slide-production.md` for implementing a contracted training slide group in Studio;
    - `verification.md` for visual or export checks.
 4. For existing workspaces, it follows the target `AGENTS.md`, manifest, narrative index, target page, or request receipt as needed.
