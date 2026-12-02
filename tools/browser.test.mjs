@@ -1274,3 +1274,41 @@ regression('conditional-export',async({root,open})=>{
   await page.getByText('大纲已更新，请刷新工作台后重选导出范围。',{exact:true}).waitFor();
   assert.deepEqual(unexpected,[]);
 },{extraSection:[third,fourth]});
+
+regression('line-styles-and-elbow-interaction',async({root,open})=>{
+  const page=await open(), slide=el(page,'slide'), picker=el(page,'insert-line-style'), style=el(page,'connector-style');
+  const styles=['line','elbow','line-arrow','elbow-arrow','line-double','elbow-double'];
+  assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(o=>o.value)),styles);
+  await picker.selectOption('elbow-double');await el(page,'add-arrow').click();
+  const id=(await draft(page,first)).objects.at(-1).id, object=slide.locator(`[data-edit-id="${id}"]`);
+  assert.equal(await style.inputValue(),'elbow-double');
+  assert.equal(await object.locator('polygon').count(),2);
+  const point=async(x,y)=>{
+    const bounds=await slide.boundingBox();return [bounds.x+x*bounds.width/1280,bounds.y+y*bounds.height/720];
+  };
+  const bendHandle=slide.locator('[data-bend]');
+  await bendHandle.press('ArrowRight');
+  assert.equal((await draft(page,first)).objects.at(-1).elbow,51);
+  const anchor=await bendHandle.boundingBox();
+  await drag(page,[anchor.x+anchor.width/2,anchor.y+anchor.height/2],await point(700,360));await page.mouse.up();
+  const bent=(await draft(page,first)).objects.at(-1);
+  assert.ok(bent.elbow>50);
+  const bendX=bent.from.x+(bent.to.x-bent.from.x)*bent.elbow/100;
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...await point(bendX,360));
+  assert.equal(await el(page,'object-id').textContent(),id);
+  await style.selectOption('elbow');assert.equal(await object.locator('polygon').count(),0);
+  await style.selectOption('elbow-arrow');assert.equal(await object.locator('polygon').count(),1);
+  await el(page,'from-fields').locator('summary').click();
+  await el(page,'from-target').selectOption('picture');
+  const oldPath=await object.locator('.arrow-shaft').getAttribute('d');
+  await layer(page,'picture').click();await page.keyboard.press('ArrowDown');
+  assert.notEqual(await object.locator('.arrow-shaft').getAttribute('d'),oldPath);
+  await layer(page,id).click();
+  if(process.env.STUDIO_ELBOW_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_ELBOW_SCREENSHOT});
+  await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
+  const stored=readHTML(await saved(root,first),first).objects.find(o=>o.id===id);
+  assert.deepEqual(stored.from,{target:'picture',side:'right'});assert.equal(stored.elbow,bent.elbow);
+  await page.reload();await waitStatus(page,'与源文件一致');await layer(page,id).click();
+  assert.equal(await style.inputValue(),'elbow-arrow');
+});

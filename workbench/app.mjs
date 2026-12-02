@@ -1,5 +1,5 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
-import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
+import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
@@ -126,19 +126,26 @@ const svg = (tag,attrs={}) => {
   return el;
 };
 function paintArrow(el,o,objects) {
-  const g=arrowGeometry(o,objects), line=el.querySelector('.arrow-shaft');
-  for(const [key,value] of Object.entries(g.line))line.setAttribute(key,value);
-  if(o.dashed)line.setAttribute('stroke-dasharray','6 5');
-  else line.removeAttribute('stroke-dasharray');
-  line.setAttribute('stroke',o.stroke);line.setAttribute('stroke-width',o.strokeWidth);
-  const polygon=el.querySelector('polygon');polygon.setAttribute('points',g.points);polygon.setAttribute('fill',o.stroke);
-  const hit=el.querySelector('.arrow-hit');
-  if(hit)for(const [key,value] of Object.entries({x1:g.from.x,y1:g.from.y,x2:g.to.x,y2:g.to.y,'stroke-width':Math.max(o.strokeWidth,Math.min(68,16/editorScale))}))hit.setAttribute(key,value);
+  const g=arrowGeometry(o,objects), shaft=el.querySelector('.arrow-shaft'), hit=el.querySelector('.arrow-hit');
+  const attrs=(node,values)=>{for(const [key,value] of Object.entries(values))node.setAttribute(key,value);};
+  attrs(shaft,g.path?{d:g.path}:g.line);
+  if(o.dashed)shaft.setAttribute('stroke-dasharray','6 5');
+  else shaft.removeAttribute('stroke-dasharray');
+  attrs(shaft,{stroke:o.stroke,'stroke-width':o.strokeWidth});
+  const heads=g.heads??[g.points], polygons=[...el.querySelectorAll('polygon')];
+  polygons.slice(heads.length).forEach(p=>p.remove());
+  heads.forEach((points,i)=>{
+    const polygon=polygons[i]??el.appendChild(svg('polygon'));
+    attrs(polygon,{points,fill:o.stroke});
+  });
+  if(hit)attrs(hit,{...(g.hitPath?{d:g.hitPath}:{x1:g.from.x,y1:g.from.y,x2:g.to.x,y2:g.to.y}),
+    'stroke-width':Math.max(o.strokeWidth,Math.min(68,16/editorScale))});
 }
 function arrowNode(o,edit,objects,size) {
-  const el=svg('svg',{viewBox:`0 0 ${size.w} ${size.h}`,'data-edit-id':o.id,style:arrowCSS(size),role:'img','aria-label':'箭头'});
-  if(edit)el.append(svg('line',{class:'arrow-hit','aria-hidden':'true'}));
-  el.append(svg('line',{class:'arrow-shaft'}),svg('polygon'));paintArrow(el,o,objects);return el;
+  const el=svg('svg',{viewBox:`0 0 ${size.w} ${size.h}`,'data-edit-id':o.id,style:arrowCSS(size),role:'img','aria-label':o.lineOnly?'线条':'箭头'});
+  const tag=o.elbow||o.doubleHead?'path':'line';
+  if(edit)el.append(svg(tag,{class:'arrow-hit','aria-hidden':'true',fill:'none'}));
+  el.append(svg(tag,{class:'arrow-shaft',fill:'none'}));paintArrow(el,o,objects);return el;
 }
 function objectNode(o,edit,objects,size,links) {
   if(o.type==='arrow')return arrowNode(o,edit,objects,size);
@@ -233,11 +240,18 @@ function refreshArrows(objects) {
   for(const o of objects)if(o.type==='arrow') {
     const node=$('slide').querySelector(`svg[data-edit-id="${o.id}"]`);
     if(node)paintArrow(node,o,objects);
-    if(active()?.id===o.id)for(const k of ends){
+    if(active()?.id!==o.id)continue;
+    for(const k of ends){
       const handle=$('slide').querySelector(`[data-end="${k}"]`);
       if(handle)moveHandle(handle,endpointPoint(o[k],objects));
     }
+    const handle=$('slide').querySelector('[data-bend]');
+    if(handle)positionBend(handle,arrowRoute(o,objects).bend);
   }
+}
+function positionBend(handle,bend){
+  handle.hidden=!bend;
+  if(bend)moveHandle(handle,bend.point);
 }
 function arrowHandles(slide,o) {
   for(const k of ends) {
@@ -252,6 +266,18 @@ function arrowHandles(slide,o) {
       $('slide').querySelector(`[data-end="${k}"]`)?.focus();
     };
     moveHandle(b,endpointPoint(o[k],model.objects));slide.append(b);
+  }
+  if(o.elbow){
+    const handle=make('button','arrow-handle bend-handle','折');handle.type='button';handle.dataset.bend='';
+    handle.title='拖动折线中段';handle.setAttribute('aria-label','折线中段：拖动或用方向键调整');
+    handle.onkeydown=e=>{
+      const bend=arrowRoute(active(),model.objects).bend, delta=deltas[e.key]?.[bend?.axis==='x'?0:1];
+      if(!bend||!delta)return;
+      e.preventDefault();e.stopPropagation();
+      update({elbow:clamp(active().elbow+delta*Math.sign(bend.span)*(e.shiftKey?10:1),1,99)},'elbow-key');
+      $('slide').querySelector('[data-bend]')?.focus();
+    };
+    positionBend(handle,arrowRoute(o,model.objects).bend);slide.append(handle);
   }
 }
 function drawSelection(slide){
@@ -647,7 +673,7 @@ function inspector(skip) {
     for(const input of props) {
       const hidden=input.closest('[hidden]');
       if(hidden&&hidden!==$('properties')&&$('properties').contains(hidden))continue;
-      const k=input.dataset.prop, value=item=>item[k]??(k==='href'?'':borderDefaults[k]);
+      const k=input.dataset.prop, value=item=>k==='connectorStyle'?connectorStyle(item):item[k]??(k==='href'?'':borderDefaults[k]);
       const sameValue=items.every(item=>value(item)===value(first));
       hasMixed||=!sameValue;
       input.toggleAttribute('data-mixed',!sameValue);
@@ -871,6 +897,10 @@ function update(changes,key='',skip=null,draw=true) {
   const objects=model.objects.map(o=>{
     if(!selection.has(o.id))return o;
     const next={...(Object.hasOwn(changes,'text')?replaceObjectText(o,changes.text):o),...changes};
+    if(Object.hasOwn(changes,'connectorStyle')){
+      delete next.connectorStyle;delete next.elbow;delete next.lineOnly;delete next.doubleHead;
+      Object.assign(next,connectorFields(changes.connectorStyle,o.elbow));
+    }
     if(next.image&&!next.text.trim())return o;
     if(next.href&&!next.text.trim())next.href='';
     if(changes.borderColor!==undefined&&!o.borderWidth)next.borderWidth=1;
@@ -935,13 +965,22 @@ async function openPage(id,{discardDraft=false,selectDefault=true}={}) {
   finally {busy=false;if(model)refreshStatus();}
 }
 function timeTravel(from,to) {if(!from.length||busy||pointer)return;to.push(model);model=from.pop();group='';sampling=null;select(model.objects.filter(o=>selection.has(o.id)).map(o=>o.id),false);persist();render();}
+const connectorStyles=[['line','直线'],['elbow','折线'],['line-arrow','直线单箭头'],['elbow-arrow','折线单箭头'],['line-double','直线双箭头'],['elbow-double','折线双箭头']];
+const connectorStyle=o=>`${o.elbow?'elbow':'line'}${o.lineOnly?'':o.doubleHead?'-double':'-arrow'}`;
+const connectorFields=(style,elbow=50)=>({...(style.startsWith('elbow')?{elbow}:{}),
+  ...(style.endsWith('-double')?{doubleHead:true}:style.endsWith('-arrow')?{}:{lineOnly:true})});
+for(const id of ['insert-line-style','connector-style'])for(const [value,label] of connectorStyles){
+  const option=make('option','',label);option.value=value;$(id).append(option);
+}
+$('insert-line-style').value='line-arrow';
+on('insert-line-style','change',e=>$('add-arrow').querySelector('use').setAttribute('href',e.target.value.startsWith('elbow')?'#icon-elbow':'#icon-arrow'));
 function insert(type) {
   if(busy||pointer)return;
   if(model.objects.length>=80){banner('一页最多 80 个对象。');return;}
   const next=copy(model), id=`${type}-${crypto.randomUUID()}`;
   const {w:width,h:height}=canvasSize(), w=type==='text'?300:150,h=type==='text'?72:110;
   const center={x:Math.round(width/2),y:Math.round(height/2)};
-  next.objects.push(type==='arrow'?{id,type,stroke:THEME.accent,strokeWidth:3,from:{x:center.x-120,y:center.y-30},to:{x:center.x+120,y:center.y+30}}:
+  next.objects.push(type==='arrow'?{id,type,stroke:THEME.accent,strokeWidth:3,...connectorFields($('insert-line-style').value),from:{x:center.x-120,y:center.y-30},to:{x:center.x+120,y:center.y+30}}:
     {...defaults,id,type,x:center.x-Math.round(w/2),y:center.y-Math.round(h/2),w,h,text:type==='text'?'输入文字':'',fill:type==='text'?'transparent':THEME.band});
   select([id],false);
   commit(next);
@@ -1273,7 +1312,7 @@ for(const input of props){
     if(key==='text'&&active()?.image&&!value.trim())return;
     if(value!==''||key==='text')update({[key]:value},key,input);
   };
-  input.addEventListener(input.type==='number'||key==='href'?'change':'input',change);
+  input.addEventListener(input.type==='number'||key==='href'||key==='connectorStyle'?'change':'input',change);
   if(key==='text')input.addEventListener('blur',()=>{if(active()?.image&&!input.value.trim())inspector();});
   if(key==='href')input.addEventListener('input',()=>input.setCustomValidity(''));
   if(input.type==='number')input.addEventListener('blur',()=>{if(model)inspector();});
@@ -1456,7 +1495,7 @@ on('stage','pointerdown',e=>{
     if(e.clientX>=bounds.left+stage.clientWidth||e.clientY>=bounds.top+stage.clientHeight)return;
   }
   if(sampling){const value=sampleColor(e),{prop}=sampling;sampling=null;if(applyColor(prop,value))announce('颜色已应用。');canvasHint();return;}
-  const obj=target.closest('[data-edit-id]'), resize=target.closest('.resize'), handle=target.closest('[data-end]');
+  const obj=target.closest('[data-edit-id]'), resize=target.closest('.resize'), handle=target.closest('[data-end],[data-bend]');
   if(!resize&&!handle){e.preventDefault();slide.focus({preventScroll:true});}
   if(obj&&modifier(e)){selectObject(obj.dataset.editId,true);return;}
   if(obj&&!selection.has(obj.dataset.editId))selectObject(obj.dataset.editId,false);
@@ -1465,10 +1504,10 @@ on('stage','pointerdown',e=>{
   if(!obj&&!resize&&!handle){
     pointer={...shared,mode:'marquee',start:{x:shared.x,y:shared.y},add:modifier(e)};
   }else{
-    const end=handle?.dataset.end, o=active(), mode=end?'end':resize?'resize':'move';
+    const end=handle?.dataset.end, o=active(), mode=end?'end':handle?'bend':resize?'resize':'move';
     const rect=selectionBounds(model.objects,selection);
     if(!rect)return;
-    pointer={...shared,o,end,mode,rect,snap:mode==='move'&&selectedItems().some(item=>item.type!=='arrow'),hit:obj?.dataset.editId,point:end?endpointPoint(o[end],model.objects):null,
+    pointer={...shared,o,end,mode,rect,snap:mode==='move'&&selectedItems().some(item=>item.type!=='arrow'),hit:obj?.dataset.editId,point:end?endpointPoint(o[end],model.objects):null,bend:mode==='bend'?arrowRoute(o,model.objects).bend:null,
       nodes:new Map([...slide.querySelectorAll('.object,.selection-item')].map(el=>[el.dataset.selectionId?`outline:${el.dataset.selectionId}`:el.dataset.editId,el]))};
   }
   slide.setPointerCapture(e.pointerId);
@@ -1516,6 +1555,9 @@ on('slide','pointermove',e=>{
   if(end){
     const value=snapEndpoint({x:clamp(point.x+dx,0,width),y:clamp(point.y+dy,0,height)});
     p.objects=model.objects.map(item=>item.id===o.id?{...item,[end]:value}:item);
+  }else if(mode==='bend'&&p.bend){
+    const elbow=clamp(o.elbow+100*(p.bend.axis==='x'?dx:dy)/p.bend.span,1,99);
+    p.objects=model.objects.map(item=>item.id===o.id?{...item,elbow}:item);
   }else if(mode==='resize'&&o){
     p.objects=model.objects.map(item=>item.id===o.id?{...o,w:clamp(o.w+dx,24,width-o.x),h:clamp(o.h+dy,24,height-o.y)}:item);
   }else{
@@ -1573,7 +1615,7 @@ function finishPointer(e,keep){
   }
   if(keep&&p.objects&&!same(p.objects,model.objects)){
     commit({...model,objects:p.objects});
-    announce(p.mode==='end'?'箭头端点已更新。':p.mode==='resize'?'尺寸已更新。':'位置已更新。');
+    announce(p.mode==='end'?'箭头端点已更新。':p.mode==='bend'?'折线中段已调整。':p.mode==='resize'?'尺寸已更新。':'位置已更新。');
   }else if(p.started)canvas();
   else if(keep&&p.mode==='move'&&p.hit&&selectGroups(model,[p.hit]).size!==selection.size)select([p.hit]);
 }
@@ -1700,7 +1742,7 @@ function openCanvasMenu(e,keyboard=false){
   closeCanvasMenu();
   const hit=e.target.closest('[data-edit-id]');
   if(hit&&!selection.has(hit.dataset.editId))selectObject(hit.dataset.editId);
-  if(!keyboard&&!hit&&!e.target.closest('.resize,[data-end]'))select();
+  if(!keyboard&&!hit&&!e.target.closest('.resize,[data-end],[data-bend]'))select();
   canvasMenuReturnFocus=keyboard?e.target:slide;
   if(!keyboard)slide.focus({preventScroll:true});
 
@@ -1756,7 +1798,7 @@ canvasMenu.addEventListener('click',e=>{
   if(document.activeElement!==document.body&&!canvasMenu.contains(document.activeElement))return;
   const slide=$('slide');
   // Rendering replaces canvas handles. Restore the equivalent handle only for the same selection.
-  const handle=returnTo?.matches('.resize')?'.resize':returnTo?.dataset.end?`[data-end="${returnTo.dataset.end}"]`:null;
+  const handle=returnTo?.matches('.resize')?'.resize':returnTo?.dataset.end?`[data-end="${returnTo.dataset.end}"]`:returnTo?.matches('[data-bend]')?'[data-bend]':null;
   const replacement=handle&&previousSelection===multiKey()?slide.querySelector(handle):null;
   (replacement??slide).focus({preventScroll:true});
 });

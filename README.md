@@ -170,7 +170,9 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 
 ### 箭头连接
 
-点「箭头」插入，拖动「起 / 终」到对象边缘中点，蓝色圆点表示可吸附。也可在右侧选择连接对象和上、右、下、左锚点，或输入自由端点的 X/Y。移动或缩放相连对象时箭头随动；拖到空白可断开连接，删除目标则保留原位置为自由端点。箭头可改线色和粗细、参与撤销与导出。当前使用直线，不自动绕障碍。
+在工具栏选线条样式，再点「插入线条」：直线和折线均支持无箭头、单箭头、双箭头。选中后可在右侧「线条」切换样式并调整颜色、粗细，端点和连接对象保持不变。拖动「折」或聚焦它后用方向键调整折线中段；两端在同一水平线或垂直线上时，中段收成一条直线。
+
+拖动「起 / 终」到对象边缘中点，蓝色圆点表示可吸附。也可在右侧选择连接对象和上、右、下、左锚点，或输入自由端点的 X/Y。移动或缩放相连对象时连线随动；拖到空白可断开连接，删除目标则保留原位置为自由端点。线条可撤销并随 HTML/PDF 导出，不自动绕开障碍。
 
 ## Agent 使用
 
@@ -450,7 +452,9 @@ Drag the handle beside a layer in the Outline to change stacking order. Items hi
 
 ### Arrow Connections
 
-Click **Arrow** to insert one. Drag an endpoint to the midpoint of an object's edge; blue dots show snap points. You can also choose a target and its top, right, bottom, or left anchor in Properties, or enter X/Y coordinates for a free endpoint. Arrows follow connected objects when they move or resize. Drag an endpoint into empty space to detach it. Deleting the target leaves a free endpoint at its prior position. Arrow stroke color and width are editable, undoable, and included in exports. Arrows are straight and do not route around obstacles.
+Choose a style in the toolbar and click **Insert Line**. Straight and elbow connectors each support no arrowheads, a single arrowhead, or arrowheads at both ends. The **Line** properties let you switch styles without losing endpoints or connections and set the stroke color and width. Drag the bend handle or use its arrow keys to shift the middle segment. When both endpoints share an X or Y coordinate, the elbow collapses to a straight line.
+
+Drag either endpoint to the midpoint of an object's edge; blue dots show snap points. You can also choose a target and its top, right, bottom, or left anchor in Properties, or enter X/Y coordinates for a free endpoint. Connectors follow attached objects when they move or resize. Drag an endpoint into empty space to detach it. Deleting the target leaves a free endpoint at its prior position. Line edits are undoable and appear in HTML/PDF exports. Connectors do not route around obstacles.
 
 ## Use with an Agent
 

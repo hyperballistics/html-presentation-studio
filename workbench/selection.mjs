@@ -1,4 +1,4 @@
-import {pageSize,endpointPoint,styleLimits} from './model.mjs';
+import {pageSize,endpointPoint,arrowRoute,styleLimits} from './model.mjs';
 
 const limit=(v,min,max)=>Math.min(max,Math.max(min,v));
 const int=(v,min,max)=>Math.round(limit(v,min,max));
@@ -96,8 +96,12 @@ function segmentHits([a,b],r){
   }
   return true;
 }
+function arrowHits(o,objects,r){
+  const {points}=arrowRoute(o,objects);
+  return points.slice(1).some((p,i)=>segmentHits([points[i],p],r));
+}
 export function boxHits(objects,r){
-  return objects.filter(o=>o.type==='arrow'?segmentHits(line(o,objects),r):
+  return objects.filter(o=>o.type==='arrow'?arrowHits(o,objects,r):
     o.x<r.x+r.w&&o.x+o.w>r.x&&o.y<r.y+r.h&&o.y+o.h>r.y).map(o=>o.id);
 }
 

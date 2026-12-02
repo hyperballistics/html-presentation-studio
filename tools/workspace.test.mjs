@@ -771,3 +771,31 @@ test('dashed connectors can omit the arrowhead without moving the endpoint',()=>
   assert.deepEqual(readHTML(renderHTML(model),id),model);
   assert.throws(()=>validate({...model,objects:[...original.objects,{...connector,dashed:'true'}]}),/箭头样式/);
 });
+
+test('elbow connector routes, hit tests, and exports the same orthogonal path',()=>{
+  const connector={...arrow,from:{x:100,y:100},to:{x:500,y:300},elbow:25};
+  const model={...original,objects:[...original.objects,connector]};
+  assert.equal(arrowGeometry(connector,model.objects).hitPath,'M 100 100 L 200 100 L 200 300 L 500 300');
+  assert.deepEqual(boxHits([connector],{x:195,y:195,w:10,h:10}),[connector.id]);
+  assert.deepEqual(boxHits([connector],{x:295,y:195,w:10,h:10}),[]);
+  const html=renderHTML(model);
+  assert.match(html,/<path d="M 100 100 L 200 100 L 200 300 L 482 300"/);
+  for(const output of [renderPDFSource([model],''),renderDeckHTML([model],{title:'Deck',embeddedFaces:'',licenses:''})])
+    assert.ok(output.includes('d="M 100 100 L 200 100 L 200 300 L 482 300"'));
+  assert.deepEqual(readHTML(html,id),model);
+  for(const elbow of [0,100,1.5,'25'])assert.throws(()=>validate({...model,objects:[{...connector,elbow}]}),/箭头样式/);
+  assert.throws(()=>validate({...model,objects:[{...connector,lineOnly:true,doubleHead:true}]}),/箭头样式/);
+  const aligned={...connector,to:{x:100,y:300}};
+  assert.match(arrowGeometry(aligned,[aligned]).hitPath,/^M 100 100 L 100 300$/);
+});
+
+test('straight and elbow connectors support plain, single and double arrowheads',()=>{
+  for(const elbow of [undefined,50])for(const heads of ['none','single','double']){
+    const connector={...arrow,from:{x:100,y:100},to:{x:500,y:300},...(elbow?{elbow}:{}),...(heads==='none'?{lineOnly:true}:heads==='double'?{doubleHead:true}:{})};
+    const model={...original,objects:[connector]};
+    const html=renderHTML(model), svg=html.match(/<svg xmlns=[\s\S]*?<\/svg>/)[0];
+    // The legacy plain straight line retains its existing degenerate head markup.
+    assert.equal((svg.match(/<polygon /g)||[]).length,heads==='double'?2:heads==='none'&&elbow?0:1);
+    assert.deepEqual(readHTML(html,id),model);
+  }
+});

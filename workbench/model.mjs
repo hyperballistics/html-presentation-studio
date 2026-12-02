@@ -203,7 +203,9 @@ export function validate(model, pageId = model?.id) {
   }
   for (const o of model.objects) {
     if(o.type==='arrow') {
-      req(exact(o,['id','type',...arrowFields,...['lineOnly','dashed'].filter(k=>Object.hasOwn(o,k)&&typeof o[k]==='boolean')]) && isHexColor(o.stroke) && bounded(o.strokeWidth,1,styleLimits.strokeWidth), `${o.id} 的箭头样式无效。`);
+      const options=['lineOnly','dashed','doubleHead'].filter(k=>Object.hasOwn(o,k)&&typeof o[k]==='boolean');
+      if(Object.hasOwn(o,'elbow')&&bounded(o.elbow,1,99))options.push('elbow');
+      req(exact(o,['id','type',...arrowFields,...options]) && !(o.lineOnly&&o.doubleHead) && isHexColor(o.stroke) && bounded(o.strokeWidth,1,styleLimits.strokeWidth), `${o.id} 的箭头样式无效。`);
       for(const end of [o.from,o.to]) {
         const target=found.get(end?.target);
         req((exact(end,['x','y']) && bounded(end.x,0,width) && bounded(end.y,0,height)) || (exact(end,['target','side']) && sides.includes(end.side) && target && target.type!=='arrow'), `${o.id} 的端点或锚点无效。`);
@@ -267,8 +269,43 @@ export function anchorPoint(o,side) {
 export function endpointPoint(end,objects) {
   return end.target?anchorPoint(objects.find(o=>o.id===end.target),end.side):end;
 }
-export function arrowGeometry(o,objects) {
+// The bend is stored as a percentage so moving, copying and scaling endpoints keep the route editable.
+export function arrowRoute(o,objects) {
   const from=endpointPoint(o.from,objects), to=endpointPoint(o.to,objects);
+  const points=[from];
+  let bend;
+  if(o.elbow&&from.x!==to.x&&from.y!==to.y){
+    const side=o.from.side??o.to.side;
+    const axis=side==='top'||side==='bottom'?'y':'x', cross=axis==='x'?'y':'x';
+    const span=to[axis]-from[axis], value=from[axis]+span*o.elbow/100;
+    points.push({...from,[axis]:value},{...to,[axis]:value});
+    bend={axis,span,point:{...from,[axis]:value,[cross]:(from[cross]+to[cross])/2}};
+  }
+  points.push(to);
+  return {from,to,points,bend};
+}
+const pathOf = points => points.map(({x,y},i)=>`${i?'L':'M'} ${x} ${y}`).join(' ');
+function trimArrowHead(tip,near,maxLength,width) {
+  const len=Math.hypot(tip.x-near.x,tip.y-near.y), head=Math.min(len*maxLength,8+width*2.5), wing=head*.48;
+  const ux=len?(tip.x-near.x)/len:0,uy=len?(tip.y-near.y)/len:0;
+  const x=tip.x-ux*head,y=tip.y-uy*head;
+  return {base:{x,y},polygon:head?`${tip.x},${tip.y} ${x-uy*wing},${y+ux*wing} ${x+uy*wing},${y-ux*wing}`:''};
+}
+export function arrowGeometry(o,objects) {
+  const {from,to,points,bend}=arrowRoute(o,objects);
+  if(o.elbow||o.doubleHead){
+    const shaft=points.slice(), heads=[];
+    if(!o.lineOnly){
+      const limit=o.doubleHead&&points.length===2?.4:1;
+      const end=trimArrowHead(to,points.at(-2),limit,o.strokeWidth);
+      shaft[shaft.length-1]=end.base;if(end.polygon)heads.push(end.polygon);
+      if(o.doubleHead){
+        const start=trimArrowHead(from,points[1],limit,o.strokeWidth);
+        shaft[0]=start.base;if(start.polygon)heads.push(start.polygon);
+      }
+    }
+    return {from,to,bend,path:pathOf(shaft),hitPath:pathOf(points),heads};
+  }
   const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
   const ux=len?dx/len:0,uy=len?dy/len:0,head=o.lineOnly?0:Math.min(len,8+o.strokeWidth*2.5),wing=head*.48;
   const bx=to.x-ux*head,by=to.y-uy*head;
@@ -309,6 +346,11 @@ export function renderSlide(model) {
   const blocks = model.objects.map(o=>{
     if(o.type==='arrow') {
       const g=arrowGeometry(o,model.objects);
+      if(g.path){
+        const dash=o.dashed?' stroke-dasharray="6 5"':'';
+        const heads=g.heads.map(points=>`<polygon points="${points}" fill="${o.stroke}"/>`).join('');
+        return `  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size.w} ${size.h}" data-edit-id="${o.id}" style="${arrowCSS(size)}" role="img" aria-label="${o.lineOnly?'线条':'箭头'}"><path d="${g.path}" fill="none" stroke="${o.stroke}" stroke-width="${o.strokeWidth}"${dash}/>${heads}</svg>`;
+      }
       const line=Object.entries(g.line).map(([k,v])=>`${k}="${v}"`).join(' ');
       return `  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size.w} ${size.h}" data-edit-id="${o.id}" style="${arrowCSS(size)}" role="img" aria-label="箭头"><line ${line} stroke="${o.stroke}" stroke-width="${o.strokeWidth}"${o.dashed?' stroke-dasharray="6 5"':''}/><polygon points="${g.points}" fill="${o.stroke}"/></svg>`;
     }
