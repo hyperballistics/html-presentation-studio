@@ -29,6 +29,7 @@
 
 ```sh
 npm ci
+npm run typecheck
 npx playwright install chromium
 npm run test:browser
 ```
@@ -308,6 +309,7 @@ Run these commands from the source checkout root:
 
 ```sh
 npm ci
+npm run typecheck
 npx playwright install chromium
 npm run test:browser
 ```

@@ -17,7 +17,7 @@ export const pageFormats = Object.freeze([
   ['北美纸张', [['letter','Letter',8.5,11],['legal','Legal',8.5,14],['tabloid','Tabloid',11,17],['executive','Executive',7.25,10.5]],'in'],
 ]);
 const sizes = new Map();
-for(const [,items,paper] of pageFormats)for(const [id,label,w,h] of items){
+for(const [,items,paper] of pageFormats)for(const [id,label,w,h] of /** @type {[string, string, number, number][]} */(items)){
   for(const landscape of paper?[false,true]:[false]){
     const [width,height]=landscape?[h,w]:[w,h];
     const unit=paper==='mm'?96/25.4:paper==='in'?96:1;
@@ -32,6 +32,7 @@ export const THEME = Object.freeze({
   heading:'#0B2545', accent:'#065FA9', emphasis:'#AE0D1B', line:'#C9DDEB', component:'#173B59',
   card:'#F2F7FB', band:'#DCEBF8',
 });
+/** @type {[string, string, string, string][]} */
 export const fontAssets = [
   ['Source Sans 3','SourceSans3VF-Upright.ttf.woff2','SourceSans3-OFL.txt','200 900'],
   ['Source Han Sans SC','SourceHanSansSC-VF.ttf.woff2','SourceHanSans-OFL.txt','250 900'],
@@ -343,6 +344,10 @@ export function renderPDFSource(models, embeddedFaces) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><style>${embeddedFaces}
 html,body{margin:0}.slide{position:relative;overflow:hidden}.object{${objectCSS}}${sourceLinkCSS}${pdfPageCSS(models)}</style></head><body>${pages}</body></html>`;
 }
+/**
+ * @param {any} model
+ * @param {{embeddedFaces?: string, licenses?: string|false}} [options]
+ */
 export function renderHTML(model, {embeddedFaces,licenses}={}) {
   // The JSON is the editable block; the semantic HTML below is its deterministic display projection.
   const slide=renderSlide(model), {w,h}=pageSize(model.format);

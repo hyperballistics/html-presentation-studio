@@ -17,7 +17,8 @@
     "context": "node tools/context-cli.mjs",
     "export": "node tools/export.mjs",
     "test:browser": "node --test tools/browser.test.mjs",
-    "build:editor": "node tools/bundle-editor.mjs"
+    "build:editor": "node tools/bundle-editor.mjs",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "files": [
     ".gitignore",
@@ -32,6 +33,7 @@
     "sections",
     "templates",
     "tools",
+    "tsconfig.json",
     "workbench"
   ],
   "devDependencies": {
@@ -39,6 +41,7 @@
     "playwright": "1.62.1",
     "prosemirror-model": "1.25.13",
     "prosemirror-state": "1.4.4",
-    "prosemirror-view": "1.44.0"
+    "prosemirror-view": "1.44.0",
+    "typescript": "7.0.2"
   }
 }

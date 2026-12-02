@@ -336,3 +336,18 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 #canvas-menu button.canvas-menu-delete:enabled{color:#ae0d1b}
 #canvas-menu hr{margin:4px 5px;border:0;border-top:1px solid var(--line)}
 @supports not selector(:popover-open){#canvas-menu{display:none}}
+
+/* Motion tokens + reduced-motion-gated micro-interactions (editor chrome only; never affects slides, thumbnails, or print). */
+:root{--ease:cubic-bezier(.2,0,0,1);--dur-micro:120ms;--dur-fast:150ms;--dur-std:220ms}
+@media (prefers-reduced-motion:no-preference){
+  /* Colour/shadow only — never transform here, so canvas drag handles (also <button>s) stay instant. */
+  button,.outline-section>summary,.property-group>summary,.section-tag,.outline .page-select{
+    transition:background-color var(--dur-micro) var(--ease),border-color var(--dur-micro) var(--ease),color var(--dur-micro) var(--ease),box-shadow var(--dur-micro) var(--ease)}
+  /* Disclosure chevrons are not drag handles, so rotating them is safe. */
+  .fold span,.outline-section>summary::before,.section-tag::before{transition:transform var(--dur-fast) var(--ease)}
+  /* Short entrances for the context menu and modal dialogs. */
+  #canvas-menu:popover-open{animation:menu-in var(--dur-fast) var(--ease)}
+  dialog[open]{animation:dialog-in var(--dur-std) var(--ease)}
+  @keyframes menu-in{from{opacity:0;translate:0 -4px}to{opacity:1;translate:0 0}}
+  @keyframes dialog-in{from{opacity:0;translate:0 6px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
+}

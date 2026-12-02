@@ -1728,7 +1728,13 @@ function openCanvasMenu(e,keyboard=false){
     canvasMenuAnchor.style.left=`${x}px`;
     canvasMenuAnchor.style.top=`${y}px`;
   }
-  canvasMenu.showPopover({source:canvasMenuAnchor});
+  try{
+    if(pointAnchor)canvasMenu.showPopover({source:canvasMenuAnchor});
+    else canvasMenu.showPopover();
+  }catch{
+    canvasMenu.removeAttribute('data-anchor');
+    try{canvasMenu.showPopover();}catch{}
+  }
   // If anchor positioning is unavailable or neither side fits, flip and clamp to the viewport.
   const rect=canvasMenu.getBoundingClientRect();
   if(!pointAnchor||rect.left<6||rect.top<6||rect.right>width-6||rect.bottom>height-6){
@@ -1779,6 +1785,7 @@ document.addEventListener('focusin',e=>{
 });
 on('stage','scroll',()=>closeCanvasMenu());
 window.addEventListener('resize',()=>closeCanvasMenu());
+window.addEventListener('pointerdown',e=>{if(canvasMenuOpen()&&!canvasMenu.contains(e.target))closeCanvasMenu();},true);
 
 const objectClipboard='application/x-html-studio-object-v1', selectionClipboard='application/x-html-studio-selection-v2';
 document.addEventListener('copy',e=>{

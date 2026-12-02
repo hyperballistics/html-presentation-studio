@@ -17,6 +17,13 @@
   <symbol id="icon-brush" viewBox="0 0 24 24"><path d="m10 14 7-9c1.5-2 4-.3 3 1.6l-5.5 10M10 14c-4-1-4 3-6 5 4 1 8 0 10.5-2.4z"/></symbol>
   <symbol id="icon-save" viewBox="0 0 24 24"><path d="M5 4h12l3 3v13H4V4zm3 0v6h8V4m-8 16v-6h8v6"/></symbol>
   <symbol id="icon-sync" viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 13.7-4L20 9m0-5v5h-5m5 5a8 8 0 0 1-13.7 4L4 15m0 5v-5h5"/></symbol>
+  <symbol id="icon-duplicate" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/><path d="M14.5 13v4M12.5 15h4"/></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="icon-paste" viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="15.5" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1.2"/></symbol>
+  <symbol id="icon-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m4.5 17 4.5-4.5 3 3L16 11l3.5 3.5"/></symbol>
+  <symbol id="icon-group" viewBox="0 0 24 24"><path d="M4 8.5v-3A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+  <symbol id="icon-ungroup" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="8" height="8" rx="1.5"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.5"/></symbol>
+  <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 14 5v2"/><path d="M6.5 7 7.5 20h9l1-13"/><path d="M10.5 11v5M13.5 11v5"/></symbol>
 </svg>
 <div id="edit-ui">
 <header class="topbar">
@@ -55,15 +62,15 @@
     </div>
     <div class="tool-group" role="group" aria-label="对象操作">
       <span class="tool-separator" role="separator" aria-orientation="vertical"></span>
-      <button type="button" id="duplicate" title="在当前页创建副本">创建副本</button>
-      <button type="button" id="copy-objects" title="复制对象 (Ctrl/⌘+C)" aria-keyshortcuts="Control+C Meta+C" aria-disabled="true">复制对象</button>
-      <button type="button" id="paste-objects" title="粘贴对象 (Ctrl/⌘+V)" aria-keyshortcuts="Control+V Meta+V" aria-disabled="true">粘贴对象</button>
-      <button type="button" id="paste-image" title="从系统剪贴板插入 PNG/JPEG 图片">粘贴图片</button>
-      <button type="button" id="raise" class="compact-tool" title="上移一层" aria-label="上移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-forward"/></svg><span>上移一层</span></button><button type="button" id="lower" class="compact-tool" title="下移一层" aria-label="下移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-backward"/></svg><span>下移一层</span></button><button type="button" id="delete" aria-keyshortcuts="Backspace Delete">删除</button>
+      <button type="button" id="duplicate" title="在当前页创建副本"><svg class="ui-icon" aria-hidden="true"><use href="#icon-duplicate"/></svg>创建副本</button>
+      <button type="button" id="copy-objects" title="复制对象 (Ctrl/⌘+C)" aria-keyshortcuts="Control+C Meta+C" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="#icon-copy"/></svg>复制对象</button>
+      <button type="button" id="paste-objects" title="粘贴对象 (Ctrl/⌘+V)" aria-keyshortcuts="Control+V Meta+V" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="#icon-paste"/></svg>粘贴对象</button>
+      <button type="button" id="paste-image" title="从系统剪贴板插入 PNG/JPEG 图片"><svg class="ui-icon" aria-hidden="true"><use href="#icon-image"/></svg>粘贴图片</button>
+      <button type="button" id="raise" class="compact-tool" title="上移一层" aria-label="上移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-forward"/></svg><span>上移一层</span></button><button type="button" id="lower" class="compact-tool" title="下移一层" aria-label="下移一层"><svg class="ui-icon" aria-hidden="true"><use href="#icon-backward"/></svg><span>下移一层</span></button><button type="button" id="delete" aria-keyshortcuts="Backspace Delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-delete"/></svg>删除</button>
     </div>
     <div class="tool-group" role="group" aria-label="组合">
       <span class="tool-separator" role="separator" aria-orientation="vertical"></span>
-      <button type="button" id="group-selection" title="组合 (Ctrl/⌘+G)">组合</button><button type="button" id="ungroup-selection" title="取消组合 (Ctrl/⌘+Shift+G)">取消组合</button>
+      <button type="button" id="group-selection" title="组合 (Ctrl/⌘+G)"><svg class="ui-icon" aria-hidden="true"><use href="#icon-group"/></svg>组合</button><button type="button" id="ungroup-selection" title="取消组合 (Ctrl/⌘+Shift+G)"><svg class="ui-icon" aria-hidden="true"><use href="#icon-ungroup"/></svg>取消组合</button>
     </div>
     <div class="tool-group" role="group" aria-label="格式刷">
       <span class="tool-separator" role="separator" aria-orientation="vertical"></span>
@@ -203,7 +210,7 @@
 </main>
 <footer class="statusbar"><section class="footer-paths" aria-label="文件位置"><code id="file-path"></code><p id="export-location" role="status" hidden><span id="export-label">导出根目录</span> · <code id="export-path"></code></p></section><div><span id="clipboard-status" role="status"></span> <span id="overflow"></span> <span id="studio-version"></span></div></footer>
 <span id="canvas-menu-anchor" aria-hidden="true"></span>
-<div id="canvas-menu" popover="auto">
+<div id="canvas-menu" popover="manual">
   <div id="canvas-menu-items" focusgroup="menu nomemory" aria-label="画布操作">
     <button type="button" data-command="group-selection">组合</button>
     <button type="button" data-command="ungroup-selection">取消组合</button>
