@@ -4,14 +4,14 @@
 
 ## 运行前准备
 
-- **必需：Node.js 22 或更新版本。** 如果还没安装，请从 [Node.js 官网](https://nodejs.org/en/download)选择符合要求的 LTS 版本。启动命令使用 `npm`，通常随 Node.js 一起安装。安装后重新打开终端，确认下面两个命令都能输出版本，并且 `node` 的主版本号不低于 22：
+- **必需：Node.js 22.13.0 或更新版本。** 如果还没安装，请从 [Node.js 官网](https://nodejs.org/en/download)选择符合要求的 LTS 版本。启动命令使用 `npm`，通常随 Node.js 一起安装。安装后重新打开终端，确认下面两个命令都能输出版本，并且 `node` 不低于 22.13.0：
 
   ```sh
   node -v
   npm -v
   ```
 
-  如果提示找不到命令，先确认 Node.js 和 npm 已安装并在终端的 `PATH` 中；如果 Node.js 版本低于 22，先升级或切换版本。
+  如果提示找不到命令，先确认 Node.js 和 npm 已安装并在终端的 `PATH` 中；如果 Node.js 版本低于 22.13.0，先升级或切换版本。
 - **必需：一个可打开本机网页的浏览器。** 用它打开工作台即可编辑、播放审阅和导出 HTML；它不必是下文用于 PDF 直出的浏览器。
 - **不用安装项目依赖。** 启动工作台不用执行 `npm install`。ProseMirror 和字体资源随包提供，由本机服务加载。单独使用工作台不需要 Agent 客户端、Skill、MCP 或 API Key。
 
@@ -190,8 +190,10 @@ Agent 不占用编辑界面的侧栏。用 **OpenCode / Codex / Claude Code / ZC
 ```sh
 npm run context -- check                 # 只读；索引缺失/过期或源结构有误时退出 1，单有待复核仍退出 0
 npm run context -- sync                  # 从已写回文件幂等重建，不等于确认叙事
-npm run context -- review "<页面ID>"      # 确认该页源、叙事行及章节文档已核对，然后记录本机复核基线
+npm run context -- review "<页面ID>"      # 普通页：核对该页源、叙事行及章节说明后记录复核基线
 ```
+
+受控页：在最新已写回页打开「任务与审阅」，选择包含本页的批次，点「查看本页叙事」，核对后输入叙事确认凭据并点「确认本页叙事」。工作区维护者在 `.studio-sop.json` 为该批次配置 `narrative_reviewer`（凭据的 `sha256:` 摘要）。页源或叙事在打开后变化，须重新核对。叙事确认不等于成品批准。送审后，关联页可在同一面板按送审版本只读打开，不计入本批导出。
 
 全新副本或服务外手改 HTML、清单、`STORYLINE.md`、`section.md` 后，先 `check`，需要时 `sync`；运行期间不要手工改源。若写回已成功但派生索引生成失败，源与旧版备份依然有效，工作台和服务终端会提示；修正文档结构或存储问题后点「同步上下文」或重跑 `sync`，不需要重复写回。`npm run check` 校验源和指针结构，不要求派生索引存在。索引及复核基线都只留在 `.runtime/context/`，不随发行包、检查点或跨机器同步；要交接的已核对摘要保留在项目 Markdown，不把本机复核记录当成共享发布凭证。
 
@@ -258,7 +260,8 @@ npm run export -- pdf --out "./exports/deck.pdf"
 | 层 | 保存时机与位置 |
 |---|---|
 | 浏览器草稿 | 自动保存于当前浏览器。不为每次编辑增加文件历史或发行号。 |
-| 源文件小修 | 实体确有变化时，先验证并保存旧版到 `.runtime/history/` 再写回。备份以 ID 和内容哈希标识；重试若结果已是当前源则不再写入。 |
+| 源文件小修（普通工作区） | 写回前把实际变化的旧源存入 `.runtime/history/`，按 ID 和内容哈希复用。旧保存和 v1 提案的重试判断会读取相应历史。 |
+| 源文件小修（启用章协作 SOP） | 受控任务入口按页保留最近一次可逆的字段差量，存于 `.runtime/sop/undo/`。有效写回更新差量。重复请求和无变化保存保留现有撤回。批次内必须共同生效的修改一起撤回，日常不生成全页历史。 |
 | 具名检查点 | 需要审阅、迁移或回退时使用。`.runtime/checkpoints/` 只写索引，不同检查点复用内容相同的历史对象；不保存字体、缓存或 PDF。 |
 | 发行版本 | 新版本在隔离副本中更新代码与 `package.json`，验收后才打包。包是可执行工具的快照，检查点是可恢复内容的快照，两者不能互代。 |
 
@@ -271,6 +274,8 @@ npm run history -- restore before-update <页面ID> sha256:<当前64位十六进
 ```
 
 `verify` 可独立核验索引和源快照，即使当前实体已丢失。`restore` 只恢复当前清单可映射且渲染兼容的单页，也会备份恢复前的页。清单、叙事或格式不兼容时，在副本中用相应旧发行包和检查点迁移；不自动覆盖整套源和旧草稿。手工新增或调序时须同步 [`STORYLINE.md`](STORYLINE.md)；工具会同步页行，但仍须复核叙事并运行 `npm run check`。
+
+启用章协作 SOP 后仍保留原有历史，供 v1 只读审阅及具名检查点查验。具名 `checkpoint` 显式保存源快照，`verify` 继续读取历史。受控章节的旧 HTTP 保存、CLI `--apply` 和 `restore` 会被拒绝，需按章工单另发受控任务。策略可声明 `sections`（章节 ID 列表），其余章节沿用原保存和历史行为。省略字段时，全工作区受控。需要保留大版本时，由用户确认后单独归档整个工作区。
 
 **发布门槛**：保存迁移前基线并核验 → 在副本中更新版本、验证旧页/草稿/提案是否兼容 → 验收候选并留发布检查点 → 在新目录打包并解包复测，记录发行号、检查点、归档 SHA-256 和验证结果。不要重打或覆盖同号发行品。兼容修复用补丁号；新功能用次版本；不兼容变更先写清迁移、回退和兼容窗口，再确定大版本。只归档验收后的发行物；不要把 `.runtime` 打进发行包。版本号原则参考 [SemVer](https://semver.org/)，不强求把每次内容编辑都当软件发行。
 
@@ -286,14 +291,14 @@ npm run history -- restore before-update <页面ID> sha256:<当前64位十六进
 
 ## Before You Start
 
-- **Required: Node.js 22 or later.** If you need to install Node.js, choose a compatible LTS release from the [Node.js website](https://nodejs.org/en/download). Startup uses `npm`, which usually comes with Node.js. Reopen your terminal after installation and confirm that both commands report a version and that the Node.js major version is at least 22:
+- **Required: Node.js 22.13.0 or later.** If you need to install Node.js, choose a compatible LTS release from the [Node.js website](https://nodejs.org/en/download). Startup uses `npm`, which usually comes with Node.js. Reopen your terminal after installation and confirm that both commands report a version and that Node.js is at least 22.13.0:
 
   ```sh
   node -v
   npm -v
   ```
 
-  If a command is not found, check the installation and your terminal's `PATH`. If Node.js is older than 22, upgrade or switch versions first.
+  If a command is not found, check the installation and your terminal's `PATH`. If Node.js is older than 22.13.0, upgrade or switch versions first.
 - **Required: A browser that can open local web pages.** Use it to edit, review, and export HTML. It does not have to be the browser used for direct PDF rendering.
 - **No project dependencies to install.** You do not need `npm install` to start Studio. ProseMirror and fonts ship with the package and are served locally. Standalone use does not require an agent client, a Skill, MCP, or an API key.
 
@@ -472,8 +477,10 @@ Agents do not occupy an editor sidebar. Open the directory in **OpenCode / Codex
 ```sh
 npm run context -- check             # Read-only; exits 1 for a missing or stale index or invalid source, not for review pending alone.
 npm run context -- sync              # Rebuilds from written-back sources; does not approve narrative.
-npm run context -- review "<page-id>" # Record the local review baseline after checking the source, storyline row, and section notes.
+npm run context -- review "<page-id>" # Ordinary pages: record review after checking source, storyline row, and section notes.
 ```
+
+For a controlled page, open **Tasks and Review** on the latest written-back page and select its batch. Open the page narrative, check it against the source, and confirm it with the narrative credential. Workspace maintainers configure the batch’s `narrative_reviewer` as a `sha256:` credential digest in `.studio-sop.json`. If the source or narrative changes after opening, reopen and review it. Narrative confirmation is not product approval. After submission, related pages can be opened read-only against the submitted version and are not included in the batch export.
 
 In a new copy or after editing HTML, the manifest, `STORYLINE.md`, or `section.md` outside the server, run `check`, then `sync` if needed. Do not edit the source by hand while Studio is running. If writeback succeeds but indexing fails, the source and backup remain valid and Studio and the server terminal report the failure. Fix the document structure or storage problem and rerun **Sync Context** or `sync`; there is no need to repeat writeback. `npm run check` validates source and pointer structure without requiring the derived index. Indexes and review baselines stay in `.runtime/context/` and are not included in packages, checkpoints, or cross-machine sync. Put reviewed handoff summaries in project Markdown rather than treating local review records as shared release evidence.
 

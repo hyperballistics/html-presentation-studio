@@ -7,6 +7,7 @@ import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {makeServer} from './serve.mjs';
+import {revision} from './workspace.mjs';
 import {defaults, pageBodyLimit, pageSize, readHTML, renderHTML, THEME} from '../workbench/model.mjs';
 
 const first='p01-browser', second='p02-browser', section='01-browser';
@@ -25,7 +26,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.STUDIO_TEST_CHROMIUM||undefined});});
 after(async()=>{await browser?.close();});
 
-function regression(name,run,{extraSection=[]}={}){
+function regression(name,run,{extraSection=[],setup}={}){
   test(name,{timeout:60_000},async()=>{
     const root=await mkdtemp(join(tmpdir(),'html-studio-browser-'));
     const contexts=[], errors=[];
@@ -49,6 +50,7 @@ function regression(name,run,{extraSection=[]}={}){
       await writeFile(join(root,'deck.manifest.json'),JSON.stringify({version:1,title:'Browser regression',sections}));
       await writeFile(join(root,'STORYLINE.md'),'# 回归测试\n\n| Page | Content | Role |\n|---|---|---|\n'+
         [...pages,...extraSection].map(({id,title})=>`| \`${id}\` | ${title} | 测试 |`).join('\n')+'\n');
+      await setup?.(root);
       server=await makeServer(root);server.listen(0,'127.0.0.1');await once(server,'listening');
       const open=async()=>{
         const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
@@ -505,6 +507,71 @@ regression('writeback-and-backup',async({root,open})=>{
   assert.equal(await readFile(join(history,names[0]),'utf8'),original);
   assert.match(await readFile(join(root,'.runtime','context','PAGE-FACTS.md'),'utf8'),new RegExp(first));
 });
+
+const ordinaryPage={...target,id:'p03-ordinary',title:'普通章节'};
+regression('chapter-scoped-writebacks',async({open})=>{
+  const page=await open();
+  await notes(page,'受控章的草稿');
+  await review(page);
+  await el(page,'approve').click();
+  await el(page,'dialog-status').getByText('请先在「任务与审阅」输入任务编号和制作凭据。',{exact:true}).waitFor();
+  await el(page,'cancel-review').click();
+  await el(page,'sop-open').click();
+  await el(page,'sop-batch').locator('option[value="controlled"]').waitFor({state:'attached'});
+  await el(page,'sop-task').fill('factory');
+  await el(page,'sop-token').fill('fixture-only-browser-credential');
+  await el(page,'sop-close').click();
+  await review(page);
+  const controlled=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/sop/tasks/factory/save'));
+  await el(page,'approve').click();
+  assert.equal((await controlled).status(),200);
+  await waitStatus(page,'与源文件一致');
+  const other=page.locator(`[data-page="${ordinaryPage.id}"]`);
+  await other.evaluate(element=>{element.closest('details').open=true;});
+  await go(page,ordinaryPage.id);
+  await notes(page,'普通章仍按原流程保存');
+  await review(page);
+  await approve(page,200,ordinaryPage.id);
+  await waitStatus(page,'与源文件一致');
+},{extraSection:[ordinaryPage],setup:async root=>{
+  const draft='# 浏览器试点\n';
+  await writeFile(join(root,'contract.md'),draft);
+  const policy={version:1,sections:[section],batches:{controlled:{section,purpose:'测保存路由',
+    draft:{file:'contract.md',revision:revision(draft),decision:'测试夹具'},checks:[]}},
+    tasks:{factory:{batch:'controlled',credential:revision('fixture-only-browser-credential'),pages:{[first]:{$page:['notes']}}}}};
+  await writeFile(join(root,'.studio-sop.json'),JSON.stringify(policy));
+}});
+
+regression('sop-narrative-and-related-review',async({open})=>{
+  const page=await open();
+  await el(page,'sop-open').click();
+  await el(page,'sop-narrative').click();
+  await el(page,'sop-narrative-text').getByText(/浏览器回归源页/).waitFor();
+  await el(page,'sop-token').fill('fixture-narrative-author-credential');
+  await el(page,'sop-confirm-narrative').click();
+  await el(page,'sop-status').getByText('已确认本页叙事。',{exact:true}).waitFor();
+  await el(page,'sop-task').fill('factory');
+  await el(page,'sop-token').fill('fixture-only-browser-credential');
+  await el(page,'sop-submit').click();
+  await el(page,'sop-related').getByRole('button',{name:/只读.*p02-browser/}).click();
+  await el(page,'present-slide').waitFor();
+  assert.equal(await el(page,'present-slide').evaluate(node=>node.offsetWidth>0),true);
+  await el(page,'close-present').click();
+  assert.equal(await el(page,'sop-chapter').isDisabled(),true);
+  await el(page,'sop-pages').getByRole('button',{name:/p01-browser/}).click();
+  await el(page,'present-slide').waitFor();
+  await el(page,'close-present').click();
+  assert.equal(await el(page,'sop-chapter').isEnabled(),true);
+},{setup:async root=>{
+  await mkdir(join(root,'tools'));
+  await cp(new URL('./pdf.mjs',import.meta.url),join(root,'tools/pdf.mjs'));
+  const draft='# 同版审阅\n';
+  await writeFile(join(root,'contract.md'),draft);
+  await writeFile(join(root,'.studio-sop.json'),JSON.stringify({version:1,batches:{controlled:{section,pages:[first],purpose:'同版审阅',
+    draft:{file:'contract.md',revision:revision(draft),decision:'测试夹具'},narrative_reviewer:revision('fixture-narrative-author-credential'),
+    checks:[{id:'HANDOFF',source:'contract.md',kind:'human',page:first,consumers:[second]}]}},
+    tasks:{factory:{batch:'controlled',credential:revision('fixture-only-browser-credential'),pages:{[first]:{$page:['notes']}}}}}));
+}});
 
 regression('writeback-conflict',async({root,open})=>{
   const page=await open(), other=await open();

@@ -1,16 +1,16 @@
 {
   "name": "html-general-dev",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "start": "node tools/serve.mjs",
     "check": "node tools/check.mjs",
-    "test": "node --test tools/workspace.test.mjs",
+    "test": "node --test tools/workspace.test.mjs tools/sop.test.mjs",
     "new": "node tools/new-page.mjs",
     "agent": "node tools/agent.mjs",
     "history": "node tools/version.mjs",

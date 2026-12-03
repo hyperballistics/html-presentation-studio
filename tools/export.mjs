@@ -4,6 +4,7 @@ import {basename,extname,join,resolve} from 'node:path';
 import {lstat,readFile} from 'node:fs/promises';
 import {publishExport,publishHTMLDirectory} from './export-files.mjs';
 import {openWorkspace,revision} from './workspace.mjs';
+import {openSop} from './sop.mjs';
 import {exportPDF} from './pdf.mjs';
 import {fontAssets,fontFace,renderHTML} from '../workbench/model.mjs';
 
@@ -16,9 +17,18 @@ try{
   const workspace=await openWorkspace(fileURLToPath(new URL('..',import.meta.url)));
   const ids=values.page!==undefined?[values.page]:[...workspace.pages.keys()];
   if(format==='pdf'&&ids.length>120)throw new Error('此演示超过 120 页；请用 --page 分页导出。');
-  const pages=await Promise.all(ids.map(id=>workspace.read(id)));
-  if(await readFile(workspace.manifestPath,'utf8')!==workspace.manifestText||
-     (await Promise.all(ids.map(id=>workspace.read(id)))).some((page,i)=>page.revision!==pages[i].revision))throw new Error('采集期间维护源变化，请重试。');
+  const capture=async current=>{
+    const pages=await Promise.all(ids.map(id=>current.read(id)));
+    if(await readFile(current.manifestPath,'utf8')!==current.manifestText||
+       (await Promise.all(ids.map(id=>current.read(id)))).some((page,i)=>page.revision!==pages[i].revision))throw new Error('采集期间维护源变化，请重试。');
+    return pages;
+  };
+  const sop=await openSop(workspace.root);
+  let pages;
+  try{pages=sop?await sop.run(async current=>{
+    if(current.manifestText!==workspace.manifestText)throw new Error('采集前大纲变化，请重试。');
+    return capture(current);
+  }):await capture(workspace);}finally{sop?.close();}
   if(format==='pdf'){
     try{await lstat(dest);throw new Error('导出目标已存在；请另选 PDF 文件名。');}catch(e){if(e.code!=='ENOENT')throw e;}
     const bytes=await exportPDF(workspace.root,pages.map(page=>page.model));

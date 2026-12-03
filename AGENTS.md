@@ -5,7 +5,7 @@
 | 任务 | 最小读集 |
 |---|---|
 | 打开、编辑、播放审阅或导出 | [README](README.md) |
-| 分章分工、门禁复审或按章回执返修 | [协作 SOP](skill/references/sop/README.md) → 章工单、当前角色和阶段；普通制作、播放、导出及单对象提案不加载整套流程 |
+| 分章分工、门禁复审或按章回执返修 | [协作 SOP](skill/references/sop/README.md) → 章工单、当前批次任务包和对应复审卡；普通制作、播放、导出及单对象提案不加载整套流程 |
 | 把已确认的课程 Markdown 落成 Studio 页面组 | [培训页面制作指引](skill/references/training-slide-production.template.md) → 指定组的逐页契约和目标工作区实体，不扩展到相邻组 |
 | 单对象 Agent 交接 | [协议](agents/protocol.md) → 指定的 `.runtime/requests/<id>.json`；回执已含目标对象，不预读整页或源码 |
 | 某页内容或叙事 | [叙事索引](STORYLINE.md) → [清单](deck.manifest.json) → 目标页；仅在需要分节意图时读对应 `section.md` |

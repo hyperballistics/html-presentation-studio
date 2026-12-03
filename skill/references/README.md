@@ -14,6 +14,8 @@
 | [`new-workspace.template.md`](new-workspace.template.md) | 说明如何从发行模板创建并验证独立工作区。 |
 | [`operations.template.md`](operations.template.md) | 补充工作区命令、上下文同步和故障处理。 |
 | [协作 SOP](sop/README.md) | 分章协作的规则优先级、Skill 交接、角色、门禁和回执；常规制作不整套加载。 |
+| [培训投屏版式库](training-slide-layouts.template.md) | 按学员问题选择构图或复核章内读法时查用。 |
+| [培训页图片、表格与数据](training-slide-evidence.template.md) | 按需查图片筛选和引用、表格字段与数据复算。 |
 | [`training-slide-production.template.md`](training-slide-production.template.md) | 从已确认的课程契约制作指定页面组，按要求在 Studio 审阅或交付文件。 |
 | [`verification.template.md`](verification.template.md) | 规定结构检查、浏览器检查与导出视觉验收的边界。 |
 

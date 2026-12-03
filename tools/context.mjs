@@ -29,7 +29,7 @@ async function readLocal(ws){
   return {approved,prior:await fileState(resolve(dir,index))};
 }
 
-async function collect(ws){
+async function collect(ws,detail){
   const ids=[...ws.pages.keys()];
   const story=(await fileState(resolve(ws.root,'STORYLINE.md')))?.text;
   if(story===undefined)throw new Error('缺少 STORYLINE.md，请先恢复叙事索引。');
@@ -46,7 +46,8 @@ async function collect(ws){
       const {model,revision}=await ws.read(page.id);
       const texts=model.objects.filter(o=>o.text?.trim()).map(o=>[o.id,o.text]);
       texts.sort(([a],[b])=>a<b?-1:a>b?1:0);
-      result.push({page,sectionId:section.id,title:model.title,format:model.format,revision,review:{id:page.id,
+      result.push({page,sectionId:section.id,title:model.title,format:model.format,revision,
+        ...(page.id===detail?{storyline:rows[offset][0],section_context:context}:{}),review:{id:page.id,
         source:digest([model.title,page.title,texts,model.notes,section.id,section.title,ids[offset-1],ids[offset+1]]),
         docs:digest([framing,rows[offset][0],sectionDigest])}});
       offset++;
@@ -71,12 +72,24 @@ function projection(rows,approved){
   return {text:[...header,...lines,''].join('\n'),pending};
 }
 
+const reviewVersion=row=>({revision:row.revision,source:row.review.source,docs:row.review.docs});
+
+export async function contextEvidence(ws,id){
+  const {approved}=await readLocal(ws);
+  const row=(await collect(ws,id)).find(row=>row.page.id===id);
+  if(!row)throw new Error('复核页不存在。');
+  return {id,title:row.title,storyline:row.storyline,section_context:row.section_context,
+    version:reviewVersion(row),reviewed:approved.get(id)?.source===row.review.source&&approved.get(id)?.docs===row.review.docs};
+}
+
 // Mutating callers must hold the workspace write lock. Check does not create a runtime directory.
-export async function updateContext(ws,{check=false,review}={}){
+export async function updateContext(ws,{check=false,review,expected}={}){
   const {approved,prior}=await readLocal(ws), rows=await collect(ws);
   if(review!==undefined){
     const target=rows.find(row=>row.page.id===review);
     if(!target)throw new Error('复核页不存在。');
+    if(expected!==undefined&&Object.entries(reviewVersion(target)).some(([key,value])=>expected?.[key]!==value))
+      throw Object.assign(new Error('已写回页或叙事已更新，请重新打开复核材料。'),{status:412});
     approved.set(review,target.review);
   }
   const {text,pending}=projection(rows,approved), current=prior?.text===text;

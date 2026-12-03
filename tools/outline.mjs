@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {fileState,publish} from './storage.mjs';
 import {parseStoryline} from './storyline.mjs';
 import {refreshContext} from './context.mjs';
+import {refuseLegacy} from './sop-policy.mjs';
 import {httpError,openWorkspace,revision} from './workspace.mjs';
 import {defaults,pageSize,renderHTML,THEME} from '../workbench/model.mjs';
 
@@ -29,8 +30,10 @@ export function addPageWithId(workspace,section,id,title) {
 
 async function writeOutline(workspace,match,body,explicitId) {
   const conflict=()=>httpError(412,'大纲或叙事索引已更新，未覆盖。请刷新工作台后重试。');
-  return workspace.locked(async()=>{
-    const ws=await openWorkspace(workspace.root);
+  return workspace.legacyWrite(async ws=>{
+    const touched=[body?.section];
+    if(body?.op==='move-page')touched.push(body?.target_section);
+    await refuseLegacy(ws.root,touched);
     if(!explicitId&&match!==`"${revision(ws.manifestText)}"`)throw conflict();
     const manifest=JSON.parse(ws.manifestText), previous=pageIds(manifest), op=body?.op;
     const section=manifest.sections.find(s=>s.id===body?.section);

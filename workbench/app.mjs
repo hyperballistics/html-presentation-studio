@@ -442,6 +442,7 @@ function updateCatalog(next) {
     $('export-location').hidden=!next.export_root;
     if(next.export_root)exportLocation('导出根目录',next.export_root);
   }
+  $('sop-open').hidden=!next.sop_enabled;
   catalog=next;pageList=next.sections.flatMap(section=>section.pages);
 }
 async function changeOutline(body) {
@@ -2092,6 +2093,7 @@ function playStatus(text,channel='navigation') {
   status.hidden=!message;
 }
 function syncPlayer() {
+  if(sopPreview){$('play-index').textContent='送审源';$('prev-page').disabled=$('next-page').disabled=true;return;}
   $('play-index').textContent=`${playIndex+1} / ${pageList.length}`;
   $('prev-page').disabled=playIndex===0;$('next-page').disabled=playIndex===pageList.length-1;
 }
@@ -2136,6 +2138,7 @@ function showSlide(page) {
 }
 
 async function turnPage(offset) {
+  if(sopPreview)return;
   const next=clamp(playIndex+offset,0,pageList.length-1);
   if(next===playIndex)return;
   playIndex=next;syncPlayer();
@@ -2164,9 +2167,11 @@ async function toggleFullscreen() {
   } catch {if(!player.hidden){viewportFull=true;syncFullscreen();}}
 }
 function closePlayer() {
-  ++playTicket;viewportFull=false;pendingReveals=[];showReveals();
+  ++playTicket;viewportFull=false;
+  const replay=sopPreview; sopPreview=false;pendingReveals=[];showReveals();
   if(document.fullscreenElement===player)void document.exitFullscreen().catch(()=>{});
-  player.hidden=true;$('edit-ui').hidden=false;syncFullscreen();$('present').focus();
+  player.hidden=true;$('edit-ui').hidden=false;syncFullscreen();
+  if(replay){$('sop-dialog').showModal();renderSopButtons();}else $('present').focus();
 }
 function playerKey(e) {
   if(e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
@@ -2342,11 +2347,19 @@ action('approve',async()=>{
     if($('review-dialog').open)(stale?$('cancel-review'):approve).focus({preventScroll:true});
   }
 });
+const sopControlsPage=id=>catalog.sop_enabled&&(!catalog.sop_sections||catalog.sop_sections.includes(catalog.sections.find(section=>section.pages.some(page=>page.id===id))?.id));
 async function writeSource() {
   if(stale||!dirty())throw new Error('当前没有可写回的变更。');
   busy=true; $('cancel-review').disabled=true;status('正在写回…');
   try {
-    source=await api(endpoint(model.id),{method:'PUT',headers:{'If-Match':`"${source.revision}"`},body:JSON.stringify(model)});
+    if(sopControlsPage(model.id)){
+      const grant=sopGrant;
+      if(!grant)throw new Error('请先在「任务与审阅」输入任务编号和制作凭据。');
+      const delta=draftFields(source.model,model);
+      const edits=[{id:model.id,match:source.revision,changes:delta}];
+      await api(`/api/sop/tasks/${encodeURIComponent(grant.task)}/save`,sopRequest(grant.token,{operation:crypto.randomUUID(),edits}));
+      source=await api(endpoint(model.id));
+    }else source=await api(endpoint(model.id),{method:'PUT',headers:{'If-Match':`"${source.revision}"`},body:JSON.stringify(model)});
     draftBase=source.revision; draftBaseTime=source.modified_at; persist(); banner();
     return ()=>{
       if(source.context_synced===true)contextStatus('已写回 · 上下文已同步');
@@ -2371,9 +2384,188 @@ async function writeSource() {
 }
 function confirmSave() {
   if(stale||!dirty()||busy)return;
-  openReview('确认写回源文件',changes(source.model,model),'确认写回',writeSource);
+  const warning=sopControlsPage(model.id)?'此操作会修改源文件。若工单允许预览写入，逐页稿未确认也可保存；这不代表任何批准。\n\n':'';
+  openReview('确认写回源文件',warning+changes(source.model,model),'确认写回',writeSource);
 }
 action('save',confirmSave);
+
+const sopDialog=$('sop-dialog');
+let sopPreview=false, sopBatch, sopDiff, sopGrant, sopDraft, sopNarrative;
+let sopLoad=0;
+const sopSeen=new Map();
+const sopEvidence=new Map();
+const sopMessage=text=>{$('sop-status').textContent=text;};
+const sopRequest=(token,body)=>({method:'POST',headers:{Authorization:`Bearer ${token}`},body:JSON.stringify(body)});
+const batchRoute=()=>`/api/sop/batches/${encodeURIComponent($('sop-batch').value)}`;
+const taskRoute=()=>`/api/sop/tasks/${encodeURIComponent($('sop-task').value.trim())}`;
+const draftFields=(before,after)=>{
+  const delta=[];
+  const diff=(target,a,b,skip=[])=>{
+    for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
+      if(skip.includes(field)||same(a[field],b[field]))continue;
+      delta.push({target,field,...(Object.hasOwn(b,field)?{value:b[field]}:{remove:true})});
+    }
+  };
+  if(!same(before.objects.map(o=>o.id),after.objects.map(o=>o.id)))throw new Error('对象登记、移除或调序需要任务入口支持，当前草稿保留。');
+  diff('$page',before,after,['objects']);
+  before.objects.forEach((object,i)=>diff(object.id,object,after.objects[i]));
+  return delta;
+};
+function renderSopButtons(){
+  const rows=sopBatch?.manifest.pages??[];
+  for(const button of $('sop-pages').querySelectorAll('button'))button.setAttribute('aria-pressed',String(sopSeen.has(button.dataset.id)));
+  const complete=rows.length>0&&rows.every(page=>sopSeen.get(page.id)===page.revision);
+  $('sop-chapter').disabled=!complete||!sopBatch?.submitted||!sopBatch?.draft_approved;
+  $('sop-approve-draft').disabled=!sopDraft||sopDraft.approved||sopDraft.revision!==sopBatch?.manifest.draft.revision;
+  const narrativeEnabled=!!sopBatch?.narrative_review_enabled&&rows.some(row=>row.id===model?.id);
+  $('sop-narrative-actions').hidden=!narrativeEnabled;
+  $('sop-confirm-narrative').disabled=!narrativeEnabled||!sopNarrative||sopNarrative.reviewed;
+  $('sop-final').disabled=!complete||!sopBatch?.chapter;
+  $('sop-export').disabled=!sopBatch?.final;
+}
+function clearSopNarrative(){
+  sopNarrative=null;
+  $('sop-narrative-text').hidden=true;
+  $('sop-narrative-text').textContent='';
+  $('sop-confirm-narrative').disabled=true;
+}
+async function loadSopBatch(){
+  const ticket=++sopLoad;
+  clearSopNarrative();
+  const next=$('sop-batch').value?await api(batchRoute()):null;
+  if(ticket!==sopLoad)return;
+  if(next?.digest!==sopBatch?.digest){sopSeen.clear();sopEvidence.clear();sopDraft=null;$('sop-draft-text').hidden=true;}
+  sopBatch=next;
+  $('sop-pages').replaceChildren();$('sop-related').replaceChildren();$('sop-results').replaceChildren();
+  $('sop-related').hidden=!next?.manifest.related_pages?.length;
+  if(!next){renderSopButtons();return;}
+  function addPage({id,title,position},related=false){
+    const button=make('button','',related?`关联页（只读） · 第 ${position} 页 · ${id}`:`${id} ${title}`);
+    button.type='button';button.dataset.id=id;button.disabled=!next.submitted;
+    button.onclick=()=>void sopAction(async()=>{
+      if(ticket!==sopLoad)return;
+      const page=await api(`${batchRoute()}/pages/${id}?digest=${encodeURIComponent(next.digest)}`);
+      if(ticket!==sopLoad||!sopDialog.open)return;
+      sopPreview=true;sopDialog.close();$('edit-ui').hidden=true;player.hidden=false;
+      playStatus(related?'审阅同版关联页（只读）':'审阅当前送审源');syncPlayer();showSlide(page.model);$('present-stage').focus();
+      if(!related)sopSeen.set(id,page.revision);
+    });
+    $(related?'sop-related':'sop-pages').append(button);
+  }
+  for(const row of next.manifest.pages)addPage(row);
+  for(const row of next.manifest.related_pages??[])addPage(row,true);
+  for(const row of sopBatch.checks){
+    const status={pass:'通过',fail:'不通过',pending:'待复核','n/a':'不适用'}[row.status];
+    const location=[row.page,row.target,row.field].filter(Boolean).join(' / ');
+    const paragraph=make('p','',`${status} · ${row.id} · ${location}${row.expected===undefined?'':` · 预期 ${JSON.stringify(row.expected)} · 实见 ${JSON.stringify(row.observed)}`}`);
+    $('sop-results').append(paragraph);
+    if(row.status==='pending'&&row.reason==='待提交带定位的审阅证据'){
+      const group=make('fieldset'), legend=make('legend','',row.id), verdict=make('select');
+      const info=sopEvidence.get(row.id)??{};
+      for(const [value,label] of [['','选择复核结果'],['pass','通过'],['fail','不通过']]){const option=make('option','',label);option.value=value;verdict.append(option);}
+      verdict.value=info.status??'';verdict.setAttribute('aria-label',`${row.id} 复核结果`);
+      const observed=make('textarea'), at=make('input');
+      observed.value=info.observed??'';observed.setAttribute('aria-label',`${row.id} 实见`);observed.placeholder='观察结果';
+      at.value=info.location??'';at.setAttribute('aria-label',`${row.id} 位置`);at.placeholder='页 / 对象或状态';
+      const keep=()=>sopEvidence.set(row.id,{status:verdict.value,observed:observed.value,location:at.value});
+      verdict.onchange=observed.oninput=at.oninput=keep;
+      group.append(legend,verdict,observed,at);$('sop-results').append(group);
+    }
+  }
+  renderSopButtons();
+}
+async function sopAction(action){
+  try{sopMessage('');await action();}
+  catch(error){sopMessage(error.message);}
+}
+action('sop-open',()=>void sopAction(async()=>{
+  const list=await api('/api/sop/batches');
+  const previous=$('sop-batch').value;
+  $('sop-batch').replaceChildren(...list.map(({id,purpose})=>{const option=make('option','',`${id} · ${purpose}`);option.value=id;return option;}));
+  if(list.some(batch=>batch.id===previous))$('sop-batch').value=previous;
+  $('sop-diff').hidden=!model;
+  $('sop-undo').hidden=true;
+  sopDialog.showModal();await loadSopBatch();
+}));
+on('sop-batch','change',()=>void sopAction(loadSopBatch));
+action('sop-close',()=>sopDialog.close());
+sopDialog.addEventListener('close',()=>{
+  if(!sopPreview&&$('sop-task').value.trim()&&$('sop-token').value)sopGrant={task:$('sop-task').value.trim(),token:$('sop-token').value};
+  if(!sopPreview)$('sop-token').value='';
+});
+action('sop-narrative',()=>void sopAction(async()=>{
+  const ticket=sopLoad;
+  clearSopNarrative();
+  const id=model.id, route=`${batchRoute()}/narrative/${encodeURIComponent(id)}`;
+  const evidence=await api(route);
+  if(ticket!==sopLoad||!sopDialog.open)return;
+  if(dirty()||source.revision!==evidence.version.revision)throw new Error('请先处理草稿，打开最新已写回页，再核对叙事。');
+  sopNarrative={...evidence,route};
+  $('sop-narrative-text').textContent=`${evidence.title} · ${evidence.id}\n${evidence.reviewed?'与上次复核一致':'待复核'}\n\n${evidence.storyline}\n\n${evidence.section_context}`;
+  $('sop-narrative-text').hidden=false;
+  $('sop-narrative-text').focus();renderSopButtons();
+}));
+action('sop-confirm-narrative',()=>void sopAction(async()=>{
+  const evidence=sopNarrative;
+  if(!evidence||evidence.reviewed)return;
+  const ticket=sopLoad;
+  $('sop-confirm-narrative').disabled=true;
+  try{
+    await api(evidence.route,sopRequest($('sop-token').value,{version:evidence.version}));
+    if(ticket!==sopLoad||sopNarrative!==evidence)return;
+    evidence.reviewed=true;
+    $('sop-narrative-text').textContent=$('sop-narrative-text').textContent.replace('\n待复核\n','\n与上次复核一致\n');
+    $('sop-token').value='';sopMessage('已确认本页叙事。');
+  }catch(error){if(ticket===sopLoad&&sopNarrative===evidence&&error.status===412)clearSopNarrative();throw error;}
+  finally{renderSopButtons();}
+}));
+action('sop-draft',()=>void sopAction(async()=>{
+  sopDraft=await api(`${batchRoute()}/draft`);
+  $('sop-draft-text').textContent=sopDraft.text;$('sop-draft-text').hidden=false;
+  renderSopButtons();
+}));
+action('sop-approve-draft',()=>void sopAction(async()=>{
+  await api(`${batchRoute()}/draft`,sopRequest($('sop-token').value,{revision:sopDraft.revision}));
+  sopDraft.approved=true;$('sop-token').value='';await loadSopBatch();sopMessage('已确认当前逐页稿。');
+}));
+action('sop-submit',()=>void sopAction(async()=>{
+  await api(`${taskRoute()}/submit`,sopRequest($('sop-token').value,{}));
+  $('sop-token').value='';await loadSopBatch();sopMessage('已送审。打开每一页核对当前送审源。');
+}));
+for(const stage of ['chapter','final'])action(`sop-${stage}`,()=>void sopAction(async()=>{
+  const seen=sopBatch.manifest.pages.map(({id})=>({id,revision:sopSeen.get(id)}));
+  const result=await api(`${batchRoute()}/confirm`,sopRequest($('sop-token').value,{digest:sopBatch.digest,stage,seen,evidence:Object.fromEntries(sopEvidence)}));
+  $('sop-token').value='';sopSeen.clear();await loadSopBatch();sopMessage(result.approved?'已确认当前修订。':'已记录退回。');
+}));
+action('sop-diff',()=>void sopAction(async()=>{
+  sopDiff=await api(`/api/sop/pages/${model.id}/diff`);
+  $('sop-undo').hidden=!sopDiff||sopDiff.group.length>0;
+  sopMessage(sopDiff?sopDiff.fields.map(field=>`${field.target}.${field.field}  ${JSON.stringify(field.before)} → ${JSON.stringify(field.after)}`).join('；'):'本页没有可撤回的写回。');
+}));
+action('sop-undo',()=>void sopAction(async()=>{
+  if(!sopDiff||dirty())throw new Error('先处理本地草稿，再撤回上次写回。');
+  await api(`${taskRoute()}/undo`,sopRequest($('sop-token').value,{ids:[model.id],match:sopDiff.after,operation:sopDiff.operation}));
+  $('sop-token').value='';$('sop-undo').hidden=true;
+  await openPage(model.id);await loadSopBatch();sopMessage('已撤回上次写回。');
+}));
+action('sop-export',()=>void sopAction(async()=>{
+  const options=sopRequest($('sop-token').value,{digest:sopBatch.digest,format:'html'});
+  const result=await fetch(`${batchRoute()}/export`,{...options,headers:{...options.headers,'Content-Type':'application/json'}});
+  if(!result.ok)throw new Error((await result.json()).error);
+  $('sop-token').value='';await deliverBlob(await result.blob(),`${sopBatch.manifest.batch}-approved.html`,{choice:'download'});
+}));
+let sourceSyncing=false;
+async function pollSopSource(){
+  if(sourceSyncing||!catalog?.sop_enabled||!model||busy||dirty()||document.hidden||!player.hidden||sopDialog.open||inline||pointer)return;
+  sourceSyncing=true;
+  const id=model.id;
+  try {
+    const result=await fetch(endpoint(id),{method:'HEAD'});
+    if(result.ok&&result.headers.get('ETag')!==`"${source.revision}"`&&model.id===id&&!busy&&!dirty())await openPage(id,{selectDefault:false});
+  }catch{}finally{sourceSyncing=false;}
+}
+window.addEventListener('focus',()=>void pollSopSource());
+setInterval(()=>void pollSopSource(),4000);
 action('sync-context',async()=>{
   if(!model||busy)return;
   busy=true;$('sync-context').dataset.syncing='';refreshStatus();

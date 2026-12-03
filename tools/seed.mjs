@@ -1,3 +1,5 @@
+import {fileURLToPath} from 'node:url';
+import {refuseLegacy} from './sop-policy.mjs';
 import {writeFile} from 'node:fs/promises';
 import {defaults as d, renderHTML, THEME as t} from '../workbench/model.mjs';
 const text=(id,text,x,y,w,h,style={})=>({...d,id,type:'text',text,x,y,w,h,...style});
@@ -23,4 +25,5 @@ const model={id:'p01-ai-pilot',title:'从一个场景开始',background:t.paper,
   text('footer-mark','AI ENABLEMENT  /  WORKSHOP',72,645,690,36,{size:21,color:t.muted}),
   text('page-number','01',1118,645,92,36,{size:21,color:t.muted,align:'right'}),
 ]};
+await refuseLegacy(fileURLToPath(new URL('..',import.meta.url)));
 await writeFile(new URL('../sections/01-intro/pages/p01-ai-pilot.html',import.meta.url),renderHTML(model),{flag:'wx'});

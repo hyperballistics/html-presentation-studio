@@ -2,6 +2,7 @@ import {fileURLToPath} from 'node:url';
 import {readdir,realpath} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {openWorkspace,revision} from './workspace.mjs';
+import {openSop} from './sop.mjs';
 import {parseStoryline} from './storyline.mjs';
 import {refreshContext} from './context.mjs';
 import {fileState,publish} from './storage.mjs';
@@ -56,7 +57,8 @@ try{
   const [mode,name,id,expected,...extra]=process.argv.slice(2);
   const workspace=mode==='checkpoint'||mode==='restore'?await openWorkspace(root):{root:await realpath(root)};
   if(mode==='checkpoint'&&nameValid(name)&&id===undefined){
-    await workspace.locked(async()=>{
+    const sop=await openSop(workspace.root);
+    try {await (sop?sop.run:workspace.locked)(async()=>{
       const ws=await openWorkspace(root), manifest=JSON.parse(ws.manifestText);
       const pkg=JSON.parse((await fileState(resolve(ws.root,'package.json'))).text);
       const history=await ws.runtime('history'), dir=await ws.runtime('checkpoints');
@@ -93,7 +95,7 @@ try{
         console.log(`检查点已保存：${name} · ${digest}`);
       }
       if(await refreshContext(()=>ws,'检查点已保存'))console.log('页面事实索引已同步。');
-    });
+    });}finally{sop?.close();}
   }else if(mode==='verify'&&nameValid(name)&&id===undefined){
     console.log(JSON.stringify((await verifyCheckpoint(workspace,name)).data,null,2));
   }else if(mode==='list'&&name===undefined){

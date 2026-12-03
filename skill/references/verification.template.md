@@ -2,6 +2,8 @@
 
 Use this reference only when HTML UI, layout, interaction, player behavior, or an exported artifact must be checked visually.
 
+For presentation content review, use the target workspace's production or review instructions to decide what must be visible. The technical checks below do not replace those checks or the user's approval.
+
 ## Required Checks
 
 1. Run the closest non-visual validation first:
@@ -10,9 +12,9 @@ Use this reference only when HTML UI, layout, interaction, player behavior, or a
    npm run check
    ```
 
-2. Start the local workbench with an available loopback port.
+2. Reuse the designated workspace and its local workbench if it is already running. Otherwise use a permitted loopback port. Temporary test fixtures below are for validating changes to Studio itself, not a second review version of a presentation.
 
-3. Open the printed local address and verify the actual target state, not merely that a page loads.
+3. Open the workbench and verify the actual target state, not merely that a page loads. When checking written-back pages, avoid overlaying browser drafts. For a required export, open what the recipient will receive in the intended viewing conditions.
 
 ## What To Verify
 
@@ -33,7 +35,7 @@ Use this reference only when HTML UI, layout, interaction, player behavior, or a
 Report verification as separate layers:
 
 - Structural check: command and result.
-- Browser check: what was viewed and what passed.
+- Browser check: pages, states, and viewing conditions checked, results, and what was not checked. A screenshot, editor zoom, or structural test is not a proxy for acceptance of a different output or untested state.
 - Human visual acceptance: pending unless the user explicitly accepted it.
 
 Do not claim a layout is final from code review alone.

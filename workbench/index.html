@@ -32,6 +32,7 @@
   <div class="top-actions" id="top-actions" inert>
     <span id="save-status" class="save-status" role="status">连接中…</span>
     <div class="delivery-actions" role="group" aria-label="审阅与导出">
+      <button type="button" id="sop-open" aria-haspopup="dialog" hidden>任务与审阅</button>
       <button type="button" id="present"><svg class="ui-icon" aria-hidden="true"><use href="#icon-play"/></svg>播放</button>
       <button type="button" id="export" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 HTML</button>
       <button type="button" id="edit-export-pdf" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 PDF</button>
@@ -254,6 +255,26 @@
     <p id="outline-status" role="status"></p>
     <div class="dialog-actions"><button type="button" id="outline-cancel">取消</button><button class="primary" id="outline-submit" type="submit">确认</button></div>
   </form>
+</dialog>
+<dialog id="sop-dialog" aria-labelledby="sop-title">
+  <h2 id="sop-title">任务与审阅</h2>
+  <p id="sop-status" role="status" aria-live="polite"></p>
+  <div class="dialog-actions"><button type="button" id="sop-diff">本页上次写回</button><button type="button" id="sop-undo" hidden>撤回上次写回</button></div>
+  <label>批次 <select id="sop-batch"></select></label>
+  <div class="dialog-actions"><button type="button" id="sop-draft">查看逐页稿</button><button type="button" id="sop-approve-draft" disabled>确认逐页稿</button></div>
+  <pre id="sop-draft-text" tabindex="0" hidden></pre>
+  <div id="sop-pages" aria-label="送审页面"></div>
+  <div id="sop-related" role="group" aria-label="同版只读关联页" hidden></div>
+  <div class="dialog-actions" id="sop-narrative-actions" hidden><button type="button" id="sop-narrative">查看本页叙事</button><button type="button" id="sop-confirm-narrative" disabled>确认本页叙事</button></div>
+  <pre id="sop-narrative-text" tabindex="0" aria-label="本页叙事与分节说明" hidden></pre>
+  <div id="sop-results" aria-label="检查结果"></div>
+  <label>任务编号 <input id="sop-task" autocomplete="off"></label>
+  <label>本次操作凭据 <input id="sop-token" type="password" autocomplete="off"></label>
+  <div class="dialog-actions">
+    <button type="button" id="sop-submit">送审</button><button type="button" id="sop-chapter" disabled>确认成品</button>
+    <button type="button" id="sop-final" disabled>终审通过（本批）</button><button type="button" id="sop-export" disabled>下载批准版 HTML</button>
+    <button type="button" id="sop-close">关闭</button>
+  </div>
 </dialog>
 <dialog id="review-dialog" aria-labelledby="review-title"><h2 id="review-title">核对变更</h2><pre id="diff" tabindex="0" aria-label="变更明细"></pre><div class="dialog-actions"><button id="cancel-review">取消</button><button class="primary" id="approve">确认</button></div><p id="dialog-status" role="status"></p></dialog>
 

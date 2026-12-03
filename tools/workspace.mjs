@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {pageSize, readHTML, renderHTML} from '../workbench/model.mjs';
 import {fileState,publish,withWriteLock} from './storage.mjs';
 import {refreshContext} from './context.mjs';
+import {refuseLegacy,sopPolicy} from './sop-policy.mjs';
 
 export const revision = html => 'sha256:'+createHash('sha256').update(html).digest('hex');
 export const httpError = (status,message) => Object.assign(new Error(message),{status});
@@ -28,7 +29,7 @@ export async function openWorkspace(directory) {
       const full=resolve(root,page.file);
       if (!inside(full) || paths.has(full) || await realpath(full)!==full) throw new Error('页面重复或指向工作区之外。');
       paths.add(full);
-      pages.set(page.id,{...page,full,context:section.context});
+      pages.set(page.id,{...page,full,context:section.context,section:section.id});
     }
   }
   if (!pages.size) throw new Error('manifest 至少需要一页。');
@@ -66,18 +67,28 @@ export async function openWorkspace(directory) {
     if(await realpath(dir)!==dir||revision(saved.text)!==base)throw new Error('备份路径或内容校验失败。');
     return saved.text;
   }
+  async function legacyWrite(action) {
+    const policy=await sopPolicy(root);
+    if(!policy?.sections)return locked(async()=>action(await openWorkspace(root)));
+    // Chapter-external writes share SOP's recovery and manifest lock, including CLI invocations.
+    const {openSop}=await import('./sop.mjs');
+    const sop=await openSop(root);
+    try {return await sop.run(ws=>ws.locked(()=>action(ws)));}
+    finally {sop.close();}
+  }
   async function save(id, match, model) {
-    return locked(async()=>{
-      const current=await read(id), full=current.page.full;
+    return legacyWrite(async ws=>{
+      await refuseLegacy(root,[ws.pages.get(id)?.section]);
+      const current=await ws.read(id), full=current.page.full;
       if(model?.id!==id)throw httpError(400,'模型页面 ID 不匹配。');
       const html=renderHTML(model);
       if(match!==`"${current.revision}"`){
         const base=/^"(sha256:[0-9a-f]{64})"$/.exec(match)?.[1];
-        if(html!==current.html||!base||!await historical(id,base))throw conflict();
+        if(html!==current.html||!base||!await ws.historical(id,base))throw conflict();
         return current;
       }
       if(html===current.html)return current;
-      await backup(current);
+      await ws.backup(current);
       if(await realpath(full)!==full)throw conflict();
       const {modifiedAt}=await publish(full,html,{expected:current.html,onConflict:conflict,includeModifiedAt:true});
       const context_synced=await refreshContext(()=>openWorkspace(root));
@@ -114,5 +125,5 @@ export async function openWorkspace(directory) {
       return JSON.parse(await readFile(path,'utf8'));
     } catch(e) { if(e.code==='ENOENT') throw httpError(404,'未找到本地任务。'); throw e; }
   }
-  return {root,manifestPath,manifestText,manifest:{...manifest,workspace_key:revision(root)},pages,read,save,task,getTask,runtime,locked,backup,historical};
+  return {root,manifestPath,manifestText,manifest:{...manifest,workspace_key:revision(root)},pages,read,save,task,getTask,runtime,locked,legacyWrite,backup,historical};
 }

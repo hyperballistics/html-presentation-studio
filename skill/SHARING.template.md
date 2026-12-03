@@ -15,6 +15,8 @@ html-presentation-studio/
 │   ├── operations.md
 │   ├── sop/
 │   ├── training-slide-production.md
+│   ├── training-slide-layouts.md
+│   ├── training-slide-evidence.md
 │   └── verification.md
 └── assets/
     └── html-presentation-studio-template/
@@ -47,7 +49,7 @@ Do not encode this workflow in global agent instructions or broad tool configura
 - Copy the bundled template to a task-owned directory before editing user content.
 - For an existing workspace, start at its `AGENTS.md`. Never substitute installed rules for the workspace's rules or ticket version. Compatible installed references may supplement methods, not permissions or approval steps.
 - Keep one loopback workbench instance, one writer per page, and serialize writes to shared metadata. Do not expose the workbench to a network or automatically approve writeback.
-- Keep chapter decisions with the designated user roles: `用户（主编）` approves the chapter scope; `用户（终审人）` makes the D5 release decision. An approved ticket can authorize the producer to write a working candidate after G2; this is not G3 acceptance or release approval. Single-object proposals still require the user to apply them explicitly.
+- Keep chapter decisions with the designated user roles: `用户（主编）` approves the chapter scope; `用户（章审阅人）` confirms the actual Markdown and the actual Studio pages separately for each batch; `用户（终审人）` makes the final review decision. Page production requires confirmed Markdown, scoped permission, and a supported official entry point. Review the latest complete batch in the one Studio workspace; do not create a parallel review version or keep task-history copies. Single-object proposals still require the user to apply them explicitly.
 
 Do not use the Skill for ordinary websites, applications, PPTX authoring, unrelated HTML generation, or documents that do not need the workspace contract.
 
@@ -59,8 +61,10 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
    - `elite-business-style.md` before writing or reviewing executive-facing Chinese presentation copy. It is a bundled Studio adaptation, not a separately installed Skill or a workbench dependency;
    - `new-workspace.md` for creating a workspace;
    - `operations.md` for unresolved command or lifecycle questions;
-   - `sop/README.md` for chapter-based collaboration, gate review, or rework; load the active role, stage, and applicable gate card only. Examples are task-specific; replay materials are for calibration, not routine production;
+   - `sop/README.md` for chapter-based collaboration, gate review, or rework; use the current batch task packet and load only its role, stage, and gate card. Load neither replay inputs nor answer keys in production. For an explicitly requested calibration, the organizer supplies one case at a time and keeps the key out of the independent review;
    - `training-slide-production.md` for implementing a contracted training slide group in Studio;
+   - `training-slide-layouts.md` on demand while choosing a visual form or reviewing the chapter’s reading rhythm;
+   - use the matching section of `training-slide-evidence.md` when selecting or citing images, building tables, or checking data;
    - `verification.md` for visual or export checks.
 4. For existing workspaces, it follows the target `AGENTS.md`, manifest, narrative index, target page, or request receipt as needed.
 5. It does not read the entire bundled template as context; it copies the asset when a new workspace is needed.
@@ -72,6 +76,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 - Include the prebuilt `workbench/prosemirror.bundle.mjs`, its `workbench/prosemirror-LICENSES.txt`, and the editor adapter. Keep `package-lock.json` and the build script for maintainers. The bundled workbench starts without installing development dependencies.
 - Exclude `.runtime/`, `.agent-state/`, caches, build outputs, logs, local checkpoints, private histories, and generated exports.
 - Do not include machine-specific absolute paths, environment values, credentials, or private project content.
+- Distill reusable methods without copying project names, original wording, slide IDs, review decisions, or recognizable case and dependency combinations. Use independently written fictional cases when complete calibration scenarios are needed. Confirm these cases and keys are not part of production task packets.
 - Keep the bundled example generic and replaceable.
 - Record the HTML Studio version in the template package metadata, not in global instructions.
 
