@@ -1,4 +1,5 @@
 export const WIDTH = 1280, HEIGHT = 720;
+export const pageObjectLimit = 300;
 export const defaultFormat = 'wide';
 export const pageFormats = Object.freeze([
   ['屏幕比例',[
@@ -177,7 +178,7 @@ export function validate(model, pageId = model?.id) {
   req(text(model.title,100) && isHexColor(model.background) && text(model.notes,4000), '页面属性无效。');
   req(!Object.hasOwn(model,'backgroundImage')||isRasterImage(model.backgroundImage),'页面背景图片须为本地 PNG/JPEG（数据不超过 256000 字符）。');
   req(!Object.hasOwn(model,'backgroundFit')||(model.backgroundImage&&['cover','contain'].includes(model.backgroundFit)),'页面背景图片填充方式无效。');
-  req(Array.isArray(model.objects) && model.objects.length <= 80, '对象数需在 0–80 之间。');
+  req(Array.isArray(model.objects) && model.objects.length <= pageObjectLimit, `对象数需在 0–${pageObjectLimit} 之间。`);
   const found = new Map();
   for (const o of model.objects) {
     req(plain(o) && typeof o.id==='string' && idPattern.test(o.id) && !found.has(o.id) && ['text','rect','ellipse','arrow'].includes(o.type), '对象字段无效或 ID 重复。');

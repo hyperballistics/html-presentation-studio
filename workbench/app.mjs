@@ -1,8 +1,9 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
-import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
+import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
+const objectLimitMessage=`一页最多 ${pageObjectLimit} 个对象。`;
 const symbols={text:'T',rect:'□',ellipse:'○',arrow:'↗'};
 const props=all('[data-prop]'), toggles=all('[data-toggle]');
 const formatKeys=['font','size','bold','italic','underline','align','line','color','inset'];
@@ -977,7 +978,7 @@ $('insert-line-style').value='line-arrow';
 on('insert-line-style','change',e=>$('add-arrow').querySelector('use').setAttribute('href',e.target.value.startsWith('elbow')?'#icon-elbow':'#icon-arrow'));
 function insert(type) {
   if(busy||pointer)return;
-  if(model.objects.length>=80){banner('一页最多 80 个对象。');return;}
+  if(model.objects.length>=pageObjectLimit){banner(objectLimitMessage);return;}
   const next=copy(model), id=`${type}-${crypto.randomUUID()}`;
   const {w:width,h:height}=canvasSize(), w=type==='text'?300:150,h=type==='text'?72:110;
   const center={x:Math.round(width/2),y:Math.round(height/2)};
@@ -1211,7 +1212,7 @@ async function importClipboardImage(readBlob){
     if(blob.size>32*1024*1024)throw new Error('图片超过 32 MB，请缩小后再复制。');
     const {image,width:pixelW,height:pixelH,resized}=await encodeRaster(blob);
     if(!current())return;
-    if(model.objects.length>=80)throw new Error('一页最多 80 个对象。');
+    if(model.objects.length>=pageObjectLimit)throw new Error(objectLimitMessage);
     const {w:width,h:height}=canvasSize();
     const fit=Math.min(1,width*.75/pixelW,height*.75/pixelH);
     const w=Math.max(24,Math.round(pixelW*fit)),h=Math.max(24,Math.round(pixelH*fit));
@@ -1248,7 +1249,7 @@ function copyObjects(){
 function pasteObjects(payload,{duplicate=false,offset=0}={}){
   if(busy||pointer||inline)return;
   const count=payload.objects.length, verb=duplicate?'创建副本':'粘贴';
-  if(model.objects.length+count>80){clipboardFeedback(`无法${verb}：一页最多 80 个对象。`);return;}
+  if(model.objects.length+count>pageObjectLimit){clipboardFeedback(`无法${verb}：${objectLimitMessage}`);return;}
   const mapping=new Map(payload.objects.map(o=>[o.id,`${o.type}-${crypto.randomUUID()}`]));
   const ids=new Set(mapping.keys());
   const end=p=>p.target?{...p,target:mapping.get(p.target)}:p;

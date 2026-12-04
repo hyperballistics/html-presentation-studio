@@ -491,6 +491,45 @@ regression('page-background-image-stays-behind-objects-and-survives-writeback',a
   }
 });
 
+const densePage={id:'p03-dense',title:'密集对象页',background:THEME.paper,notes:'',objects:Array.from({length:299},(_,i)=>
+  box(`cell-${i}`,24+(i%25)*48,24+Math.floor(i/25)*48,36,36,{fill:THEME.band}))};
+regression('300-object-limit-on-insert-paste-writeback-and-export',async({root,open})=>{
+  const page=await open(), id=densePage.id;
+  await layer(page,'picture').click();await el(page,'copy-objects').click();
+  await go(page,id);
+  assert.equal(await layers(page).count(),299);
+  await el(page,'paste-objects').click(); // The copied group has three members.
+  await el(page,'clipboard-status').getByText('无法粘贴：一页最多 300 个对象。').waitFor();
+  assert.equal(await draft(page,id),undefined);
+  await el(page,'add-rect').click();
+  assert.equal(await layers(page).count(),300);
+  await el(page,'add-rect').click();
+  await el(page,'banner').getByText('一页最多 300 个对象。').waitFor();
+  await el(page,'duplicate').click();
+  await el(page,'clipboard-status').getByText('无法创建副本：一页最多 300 个对象。').waitFor();
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.evaluate(async()=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
+    const png=await new Promise(resolve=>canvas.toBlob(resolve));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+  });
+  await el(page,'paste-image').click();
+  await el(page,'clipboard-status').getByText('无法粘贴图片。一页最多 300 个对象。').waitFor();
+  const expected=await draft(page,id);
+  assert.equal(expected.objects.length,300);
+
+  await review(page);await approve(page,200,id);await waitStatus(page,'与源文件一致');
+  assert.deepEqual(readHTML(await readFile(join(root,'sections','02-export','pages',`${id}.html`),'utf8'),id),expected);
+  const reopened=await open();await go(reopened,id);
+  assert.equal(await reopened.locator('#slide [data-edit-id]').count(),300);
+  if(process.env.STUDIO_DENSE_PREVIEW)await el(reopened,'slide').screenshot({path:process.env.STUDIO_DENSE_PREVIEW});
+  await el(reopened,'export').click();
+  const download=reopened.waitForEvent('download');
+  await el(reopened,'choose-export-download').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.equal((html.match(/data-edit-id="/g)||[]).length,300);
+},{extraSection:[densePage]});
+
 regression('writeback-and-backup',async({root,open})=>{
   const page=await open(), original=await saved(root,first);
   await notes(page,'待写回的说明');await page.reload();await waitStatus(page,'草稿已自动保存');

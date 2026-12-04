@@ -21,6 +21,15 @@ const manifest={version:1,title:'Fixture',sections:[{id:section,title:'Fixture',
 const story=`# Fixture\n\n| Page | Content | Role |\n|---|---|---|\n| \`${id}\` | A | First page |\n`;
 const facts='.runtime/context/PAGE-FACTS.md';
 
+test('a 300-object page round-trips and projects without truncation, while 301 is rejected',()=>{
+  const objects=Array.from({length:300},(_,i)=>({...original.objects[0],id:`fixture-${i}`}));
+  const model={...original,objects};
+  assert.deepEqual(readHTML(renderHTML(model),id),model);
+  assert.match(renderDeckHTML([model],{title:model.title,embeddedFaces:""}),/data-edit-id="fixture-299"/);
+  assert.match(renderPDFSource([model],""),/data-edit-id="fixture-299"/);
+  assert.throws(()=>validate({...model,objects:[...objects,{...objects[0],id:'overflow'}]}),/对象数/);
+});
+
 test('rich editor round-trips legacy line breaks, astral text and overlapping marks',()=>{
   const object={...original.objects[0],text:'甲😀\r\n重点\n',textWeights:[{start:0,end:5,bold:true}],textColors:[{start:1,end:6,color:'#c62828'}]};
   const result=editorTextFields(editorDocument(object),object);
