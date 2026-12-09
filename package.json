@@ -41,7 +41,7 @@
     "playwright": "1.65.1",
     "prosemirror-model": "1.25.13",
     "prosemirror-state": "1.4.4",
-    "prosemirror-view": "1.44.0",
+    "prosemirror-view": "1.44.1",
     "typescript": "7.0.2"
   }
 }
