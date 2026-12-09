@@ -38,7 +38,7 @@
   ],
   "devDependencies": {
     "esbuild": "0.28.2",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "prosemirror-model": "1.25.13",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.44.0",
