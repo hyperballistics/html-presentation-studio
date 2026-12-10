@@ -26,7 +26,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.STUDIO_TEST_CHROMIUM||undefined});});
 after(async()=>{await browser?.close();});
 
-function regression(name,run,{extraSection=[],setup}={}){
+function regression(name,run,{extraSection=[],setup,exportDirectory=false}={}){
   test(name,{timeout:60_000},async()=>{
     const root=await mkdtemp(join(tmpdir(),'html-studio-browser-'));
     const contexts=[], errors=[];
@@ -51,7 +51,9 @@ function regression(name,run,{extraSection=[],setup}={}){
       await writeFile(join(root,'STORYLINE.md'),'# 回归测试\n\n| Page | Content | Role |\n|---|---|---|\n'+
         [...pages,...extraSection].map(({id,title})=>`| \`${id}\` | ${title} | 测试 |`).join('\n')+'\n');
       await setup?.(root);
-      server=await makeServer(root);server.listen(0,'127.0.0.1');await once(server,'listening');
+      const exportRoot=exportDirectory?join(root,'exports'):undefined;
+      if(exportRoot)await mkdir(exportRoot);
+      server=await makeServer(root,{exportRoot});server.listen(0,'127.0.0.1');await once(server,'listening');
       const open=async()=>{
         const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
         contexts.push(context);context.setDefaultTimeout(6000);
@@ -1540,7 +1542,9 @@ regression('conditional-export',async({root,open})=>{
   assert.equal(html.suggestedFilename(),`${fourth.id}.html`);
   const htmlBytes=await readFile(await html.path(),'utf8');
   assert.match(htmlBytes,/data:font\/woff2;base64,/);
-  assert.deepEqual(JSON.parse(htmlBytes.match(/<script type="application\/json" id="slide-model">([\s\S]*?)<\/script>/)[1]),fourth);
+  const {parseReviewFile}=await import('../workbench/review.mjs');
+  assert.deepEqual(parseReviewFile(htmlBytes).pages.map(p=>p.id),[fourth.id]);
+  assert.doesNotMatch(htmlBytes,/id="slide-model"/);
   await button.click();await el(page,'select-export-current').click();
   await el(page,'select-export-clear').click();assert.equal(await next.isDisabled(),true);
   await range.fill('4, 1-2');
@@ -1614,3 +1618,232 @@ regression('line-styles-and-elbow-interaction',async({root,open})=>{
   await page.reload();await waitStatus(page,'与源文件一致');await layer(page,id).click();
   assert.equal(await style.inputValue(),'elbow-arrow');
 });
+
+regression('review-html-offline-copy-and-json',async({root})=>{
+  const {renderReviewHTML}=await import('../workbench/review-html.mjs');
+  const {freezeReviewPage,parseReviewFile}=await import('../workbench/review.mjs');
+  const snapshots=pages.map(model=>freezeReviewPage(model,{
+    view:'source',sourceRevision:revision(renderHTML(model)),sourceModifiedAt:'2026-12-10T00:00:00.000Z'
+  }));
+  const html=await renderReviewHTML(snapshots,{title:'Offline',embeddedFaces:'',licenses:''},
+    {workspaceId:'dc44c809-2390-4ac2-a456-e67810a5f18d'});
+  const original=join(root,'review.html'), copy=join(root,'return.html');
+  await writeFile(original,html);
+  const context=await browser.newContext({offline:true,acceptDownloads:true});
+  const noScript=await browser.newContext({offline:true,javaScriptEnabled:false});
+  try{
+    await context.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('Storage blocked');}}));
+    const page=await context.newPage();
+    await page.goto(pathToFileURL(original).href);
+    await page.getByText('审阅批注',{exact:true}).click();
+    await el(page,'sr-target').selectOption('label');
+    await el(page,'sr-body').fill('离线正文 <b>不是标签</b>');
+    await el(page,'sr-submit').click();
+    await page.getByRole('button',{name:'回复',exact:true}).click();
+    await el(page,'sr-body').fill('这是回复');
+    await el(page,'sr-submit').click();
+    await page.getByRole('button',{name:'标记为已解决',exact:true}).click();
+    await el(page,'sr-filter').selectOption('resolved');
+    assert.match(await el(page,'sr-threads').textContent(),/这[是]回复/);
+    await page.getByRole('button',{name:'重新打开',exact:true}).click();
+    const nav=page.locator('nav a[href="#page-'+second+'"]');
+    await el(page,'sr-body').fill('还没发送');
+    await nav.click();
+    assert.equal(new URL(page.url()).hash,'');
+    assert.equal(await el(page,'sr-body').inputValue(),'还没发送');
+    await el(page,'sr-body').fill('');
+    await nav.click();
+    assert.equal(await el(page,'sr-page').inputValue(),second);
+    assert.equal(await nav.getAttribute('aria-current'),'page');
+    await page.goBack();
+    await page.waitForFunction(id=>document.querySelector('#sr-page').value===id,first);
+    await page.goForward();
+    await page.waitForFunction(id=>document.querySelector('#sr-page').value===id,second);
+    await el(page,'sr-body').fill('第二页反馈');
+    await el(page,'sr-submit').click();
+    await page.emulateMedia({media:'print'});
+    assert.equal(await el(page,'studio-review').isVisible(),false);
+    await page.emulateMedia({media:'screen'});
+    const download=async button=>{
+      const event=page.waitForEvent('download');
+      await el(page,button).click();
+      return event;
+    };
+    const json=await download('sr-json');
+    await (await download('sr-copy')).saveAs(copy);
+    const result=parseReviewFile(await readFile(copy,'utf8'));
+    assert.deepEqual(parseReviewFile(await readFile(await json.path(),'utf8')),result);
+    assert.equal(result.operations.length,5);
+    assert.equal(result.operations[0].objectId,'label');
+    assert.equal(result.operations.at(-1).pageId,second);
+    assert.equal(await readFile(original,'utf8'),html);
+    await page.goto(pathToFileURL(copy).href);
+    await page.getByText('审阅批注',{exact:true}).click();
+    assert.match(await el(page,'sr-threads').textContent(),/不是标签/);
+    assert.equal(await el(page,'sr-threads').locator('b').count(),0);
+    if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'review-offline.png')});
+    const plain=await noScript.newPage();
+    await plain.goto(pathToFileURL(copy).href);
+    assert.equal(await el(plain,'studio-review').isVisible(),false);
+    assert.equal(await plain.locator('.slide').count(),2);
+    await plain.locator('nav a[href="#page-'+second+'"]').click();
+    assert.equal(new URL(plain.url()).hash,'#page-'+second);
+    await page.goto(pathToFileURL(copy).href+'#page-'+second);
+    assert.equal(await el(page,'sr-page').inputValue(),second);
+  }finally{await Promise.all([context.close(),noScript.close()]);}
+});
+
+regression('review-export-pins-off-page-source-before-destination',async({root,open})=>{
+  const {parseReviewFile}=await import('../workbench/review.mjs');
+  const page=await open();
+  await el(page,'select-export').click();
+  await el(page,'select-export-range').fill('1-2');
+  await el(page,'select-export-format').selectOption('html');
+  await el(page,'select-export-next').click();
+  await el(page,'export-review-options').waitFor();
+  assert.equal(await el(page,'export-review').isChecked(),true);
+  await writeFile(join(root,pageFile(second)),renderHTML({...target,title:'Changed while choosing destination'}));
+  const download=page.waitForEvent('download');
+  await el(page,'choose-export-download').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.deepEqual(parseReviewFile(html).pages.map(p=>[p.id,p.sourceRevision]),pages.map(p=>[p.id,revision(renderHTML(p))]));
+  assert.doesNotMatch(html,/Changed while choosing destination|slide-model/);
+});
+
+regression('studio-review-return-preflight-selection-and-archive',async({root,open})=>{
+  const {freezeReviewPage,reviewPage,reviewBlockStart,reviewJSON,reviewVersion}=await import('../workbench/review.mjs');
+  const page=await open();
+  const {workspaceId}=await page.evaluate(async()=>await (await fetch('/api/review/identity',{method:'POST'})).json());
+  const noPage={...target,id:'deleted-page',title:'已删离线页'};
+  const draftSource={...source,objects:[...source.objects,box('draft-only',600,100,160,60,{text:'草稿对象'})]};
+  const maps=await Promise.all([draftSource,target,noPage].map(model=>reviewPage(freezeReviewPage(model,{
+    view:model===draftSource?'draft':'source',sourceRevision:revision(renderHTML(model===draftSource?source:model)),sourceModifiedAt:null
+  }))));
+  const add=(id,pageId,objectId,body)=>({op:'add',id,threadId:id,pageId,objectId,body,createdAt:'2026-12-10T01:00:00.000Z'});
+  const packet={version:reviewVersion,workspaceId,pages:maps,seeds:[],operations:[
+    add('7d44c809-2390-4ac2-a456-e67810a5f18d',first,'draft-only','外部对象反馈 <img>'),
+    add('8d44c809-2390-4ac2-a456-e67810a5f18d',noPage.id,null,'需要归档的反馈'),
+    add('9d44c809-2390-4ac2-a456-e67810a5f18d',second,null,'第二批反馈'),
+  ]};
+  const returnFile=data=>({name:'returned.html',mimeType:'text/html',buffer:Buffer.from(
+    '<script>window.returnedScriptRan=true</script>'+reviewBlockStart+reviewJSON(data)+'</script>')});
+  await notes(page,'此草稿应保留');
+  const before=await draft(page,first);
+  await el(page,'toggle-annotations').click();
+  await el(page,'open-review-import').click();
+  const file=el(page,'review-import-file'), confirm=el(page,'review-import-confirm');
+  await file.setInputFiles(returnFile({...packet,workspaceId:'cd44c809-2390-4ac2-a456-e67810a5f18d'}));
+  await page.getByText('外工作区 · 仅预览',{exact:true}).waitFor();
+  assert.equal(await confirm.isDisabled(),true);
+  await file.setInputFiles(returnFile(packet));
+  await page.getByText('页面已删除',{exact:true}).waitFor();
+  await page.getByText('源基线一致',{exact:true}).waitFor();
+  await page.getByText('磁盘未见对象',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.returnedScriptRan),undefined);
+  assert.equal(await el(page,'review-import-pages').locator('img').count(),0);
+  const archived=page.locator('[data-review-page="deleted-page"] input');
+  const secondPage=page.locator(`[data-review-page="${second}"] input`);
+  await archived.uncheck();await secondPage.uncheck();
+  await confirm.click();
+  await page.getByText('已合并 1 页的反馈。',{exact:true}).waitFor();
+  assert.equal(await page.locator(`[data-review-page="${first}"] input`).isDisabled(),true);
+  assert.equal(await archived.isChecked(),false);
+  assert.equal(await secondPage.isDisabled(),false);
+  assert.equal(await el(page,'review-import-recheck').isVisible(),false);
+  await writeFile(join(root,pageFile(second)),renderHTML({...target,notes:'磁盘版本在预检后变化'}));
+  await secondPage.check();
+  await confirm.click();
+  await el(page,'review-import-recheck').click();
+  await page.getByText('旧源版本',{exact:true}).waitFor();
+  assert.equal(await archived.isChecked(),false);
+  assert.equal(await secondPage.isChecked(),true);
+  await confirm.click();
+  await page.getByText('已合并 1 页的反馈。',{exact:true}).waitFor();
+  await archived.check();
+  await confirm.click();
+  await page.getByText('已合并 1 页的反馈。',{exact:true}).waitFor();
+  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'review-import.png')});
+  await el(page,'review-import-close').click();
+  await el(page,'annotation-threads').getByText('外部对象反馈 <img>',{exact:true}).waitFor();
+  await el(page,'open-review-archive').click();
+  await el(page,'review-archive-list').getByText('需要归档的反馈',{exact:true}).waitFor();
+  assert.equal(await saved(root,first),renderHTML(source));
+  assert.deepEqual(await draft(page,first),before);
+});
+
+regression('default-review-export-shares-one-contract-across-destinations',async({root,open})=>{
+  const {parseReviewFile}=await import('../workbench/review.mjs');
+  const page=await open();
+  await el(page,'toggle-annotations').click();
+  await el(page,'annotation-body').fill('原有内部批注');
+  await el(page,'annotation-submit').click();
+  await el(page,'annotation-threads').getByText('原有内部批注',{exact:true}).waitFor();
+  await notes(page,'不外发的讲者笔记');
+  const begin=async()=>{
+    await el(page,'export').click();
+    await el(page,'export-review-options').waitFor();
+    assert.equal(await el(page,'export-review').isChecked(),true);
+    assert.equal(await el(page,'export-include-annotations').isChecked(),false);
+  };
+  const download=async()=>{
+    const next=page.waitForEvent('download');
+    await el(page,'choose-export-download').click();
+    return readFile(await (await next).path(),'utf8');
+  };
+  await begin();
+  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'review-export-options.png'),animations:'disabled'});
+  const bytes=await download(), fromDownload=parseReviewFile(bytes);
+  assert.deepEqual(fromDownload.seeds,[]);
+  assert.equal(fromDownload.pages[0].view,'draft');
+  assert.doesNotMatch(bytes,/原有内部批注|不外发的讲者笔记|slide-model/);
+
+  await page.evaluate(()=>{
+    window.showSaveFilePicker=async()=>({name:'mock-system-save.html',createWritable:async()=>({
+      write:async blob=>{window.mockExport=await blob.text();},close:async()=>{},abort:async()=>{}
+    })});
+  });
+  await begin();await el(page,'choose-export-file').click();
+  await page.waitForFunction(()=>!!window.mockExport);
+  assert.deepEqual(parseReviewFile(await page.evaluate(()=>window.mockExport)),fromDownload);
+
+  await begin();await el(page,'export-include-annotations').check();
+  await el(page,'choose-export-root').click();
+  await el(page,'export-path').getByText(/exports.*\.html/).waitFor();
+  const [filename]=await readdir(join(root,'exports')), disk=join(root,'exports',filename);
+  const fromDisk=parseReviewFile(await readFile(disk,'utf8'));
+  assert.deepEqual(fromDisk.pages,fromDownload.pages);
+  assert.equal(fromDisk.seeds[0].messages[0].body,'原有内部批注');
+
+  const offline=await browser.newContext({offline:true,acceptDownloads:true});
+  try{
+    const reader=await offline.newPage();
+    await reader.goto(pathToFileURL(disk).href);
+    const panel=el(reader,'studio-review');
+    await panel.waitFor();
+    assert.equal(await panel.getAttribute('open'),null);
+    await reader.getByText('审阅批注',{exact:true}).click();
+    await reader.getByRole('button',{name:'回复',exact:true}).click();
+    await el(reader,'sr-body').fill('从实际离线导出回来的回复');
+    await el(reader,'sr-submit').click();
+    const reply=reader.waitForEvent('download');
+    await el(reader,'sr-json').click();
+    const path=await (await reply).path();
+    await el(page,'open-review-import').click();
+    await el(page,'review-import-file').setInputFiles(path);
+    await page.getByText('从实际离线导出回来的回复',{exact:true}).waitFor();
+    await el(page,'review-import-confirm').click();
+    await page.getByText('已合并 1 页的反馈。',{exact:true}).waitFor();
+    await el(page,'review-import-close').click();
+    await el(page,'annotation-threads').getByText('从实际离线导出回来的回复',{exact:true}).waitFor();
+  }finally{await offline.close();}
+
+  await begin();await el(page,'export-review').uncheck();
+  assert.equal(await el(page,'export-include-annotations').isDisabled(),true);
+  assert.doesNotMatch(await download(),/studio-review-v1|原有内部批注|不外发的讲者笔记|slide-model/);
+  await el(page,'edit-export-pdf').click();
+  await el(page,'export-dialog').waitFor();
+  assert.equal(await el(page,'export-review-options').isVisible(),false);
+  await el(page,'cancel-export').click();
+  assert.equal(await saved(root,first),renderHTML(source));
+  assert.equal((await draft(page,first)).notes,'不外发的讲者笔记');
+},{exportDirectory:true});

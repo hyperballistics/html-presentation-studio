@@ -15,19 +15,57 @@ function message(value,createdAt){
 }
 
 // Page IDs come from the manifest, never from the command body or a filename.
-export async function pageAnnotations(workspace,pageId,command){
-  if(!workspace.pages.has(pageId))throw httpError(404,'页面不存在。');
-  const dir=await workspace.runtime('reviews'), path=join(dir,`${pageId}.json`);
-  const read=async()=>{
-    const file=await fileState(path);
-    if(!file)return empty();
+export const lockAnnotations=(dir,action)=>withWriteLock(dir,action,()=>httpError(409,'批注正在保存，请稍后重试。'));
+function mergeLegacyArchive(live,archive){
+  const threads=new Map(live?.threads.map(thread=>[thread.id,thread]));
+  for(const archived of archive.threads){
+    const current=threads.get(archived.id);
+    if(!current){threads.set(archived.id,archived);continue;}
+    const newer=current.statusUpdatedAt>=archived.statusUpdatedAt?current:archived;
+    const messages=new Map(archived.messages.map(message=>[message.id,message]));
+    for(const message of current.messages)messages.set(message.id,message);
+    const first=current.messages[0]??archived.messages[0];
+    if(first)messages.delete(first.id);
+    const replies=[...messages.values()].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+    if(first)replies.unshift(first);
+    const statusHistory=[...new Set([...(current.statusHistory??[]),...(archived.statusHistory??[])])];
+    threads.set(current.id,{...newer,messages:replies,
+      ...(statusHistory.length?{statusHistory}:{})});
+  }
+  return {...archive,...live,legacyArchiveMerged:true,threads:[...threads.values()]};
+}
+
+export function annotationStore(dir,pageId){
+  if(typeof pageId!=='string'||!objectId.test(pageId))throw bad();
+  const path=join(dir,`${pageId}.json`);
+  async function readFile(location){
+    const file=await fileState(location);
+    if(!file)return null;
     if(Buffer.byteLength(file.text)>reviewLimit)throw new Error('批注存储文件过大。');
     const document=JSON.parse(file.text);
     if(document?.version!==1||!Array.isArray(document.threads))throw new Error('批注存储格式不受支持。');
     return document;
+  }
+  const read=async()=>{
+    const live=await readFile(path);
+    if(live?.legacyArchiveMerged)return live;
+    // Preserve old files as backups. The next write commits the combined document atomically.
+    const archive=await readFile(join(dir,`.archive-${pageId}.json`));
+    return archive?mergeLegacyArchive(live,archive):live;
   };
+  const encode=document=>{
+    const bytes=JSON.stringify(document,null,2)+'\n';
+    if(Buffer.byteLength(bytes)>reviewLimit)throw httpError(413,'当前页的批注存储已达上限。');
+    return bytes;
+  };
+  return {read,encode,save:bytes=>publish(path,bytes)};
+}
+export async function pageAnnotations(workspace,pageId,command){
+  if(!workspace.pages.has(pageId))throw httpError(404,'页面不存在。');
+  const dir=await workspace.runtime('reviews'), store=annotationStore(dir,pageId);
+  const read=async()=>await store.read()??empty();
   if(command===undefined)return read();
-  return withWriteLock(dir,async()=>{
+  return lockAnnotations(dir,async()=>{
     const document=await read();
     const now=new Date().toISOString();
     if(command?.op==='add'){
@@ -43,7 +81,7 @@ export async function pageAnnotations(workspace,pageId,command){
         }
       }
       document.threads.push({id:randomUUID(),anchor:{pageId,objectId:id,objectLabel},
-        base:{view,sourceRevision:revision},status:'open',statusUpdatedAt:now,messages:[first]});
+        base:{view,sourceRevision:revision},status:'open',statusUpdatedAt:now,statusVersion:randomUUID(),messages:[first]});
     }else if(command?.op==='reply'||command?.op==='status'){
       const thread=document.threads.find(thread=>thread.id===command.id);
       if(!thread)throw httpError(404,'批注不存在。');
@@ -51,12 +89,10 @@ export async function pageAnnotations(workspace,pageId,command){
       else {
         if(!['open','resolved'].includes(command.status))throw bad();
         if(thread.status===command.status)return document;
-        thread.status=command.status;thread.statusUpdatedAt=now;
+        thread.status=command.status;thread.statusUpdatedAt=now;thread.statusVersion=randomUUID();
       }
     }else throw bad();
-    const bytes=JSON.stringify(document,null,2)+'\n';
-    if(Buffer.byteLength(bytes)>reviewLimit)throw httpError(413,'当前页的批注存储已达上限。');
-    await publish(path,bytes);
+    await store.save(store.encode(document));
     return document;
-  },()=>httpError(409,'批注正在保存，请稍后重试。'));
+  });
 }

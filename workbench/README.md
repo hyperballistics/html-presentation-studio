@@ -15,6 +15,9 @@
 | [`app.mjs`](app.mjs) | 管理浏览器端编辑、草稿、审阅、写回和导出交互。 |
 | [`index.html`](index.html) | 定义工作台界面结构、控件和对话框。 |
 | [`model.mjs`](model.mjs) | 定义演示模型、规格与主题，校验内容并生成 HTML 和 PDF 渲染源。 |
+| [`review.mjs`](review.mjs) | 冻结导出模型并生成逐页模型快照指纹（不是投影 HTML 指纹）；校验和提取版本化审阅交换数据。 |
+| [`review-html.mjs`](review-html.mjs) | 生成独立审阅 HTML 与离线批注运行时，不改写实体渲染。 |
+| [`review-import.mjs`](review-import.mjs) | 将回收文件作为纯数据预检、按页确认合并并查看缺页归档。 |
 | [`rich-text.mjs`](rich-text.mjs) | 在单个对象的页模型字段和 ProseMirror 编辑状态之间转换。 |
 | [`prosemirror.bundle.mjs`](prosemirror.bundle.mjs) | 本地加载的 ProseMirror 模块，由 `npm run build:editor` 生成。 |
 | [`prosemirror-LICENSES.txt`](prosemirror-LICENSES.txt) | 随生成模块分发的第三方许可与版权声明。 |

@@ -89,7 +89,7 @@ npm run test:browser
 1. 单击画布文字对象只选中，拖动可移动位置；双击在点击处开始编辑，画布聚焦时也可选中对象后按 `F2`。编辑保留对象样式，长文在画布内展开，超出时在框内滚动，不改变对象位置或尺寸。按 `Esc` 退出文字编辑。在画布里选中文字后，按 `Ctrl/⌘+B` 可加粗，右侧「应用颜色」可修改该选区的颜色。粘贴使用纯文本。也可以从右侧属性修改字体、字号、字形、对齐、文字色。矩形支持像素圆角；形状支持独立填充、边框颜色和粗细（0 = 无边框）。点击色块打开颜色选择器，点「取色」吸取屏幕颜色；系统吸管不可用时，可点画布对象取样式色、点空白取背景。在左侧大纲、右侧属性的标题处可分别折叠；大纲内「页码」和「图层」也可点横条独立收起。刷新保留状态。在桌面视口可拖动大纲和属性栏靠画布的内边界来调整宽度；刷新或折叠后保留宽度偏好，窄视口沿用原布局。
 2. 修改会自动存为**当前浏览器本地草稿**，刷新可恢复；不会静默覆盖 HTML。点第二行工具栏的「写回源文件」审阅差异，确认后才原子写入，旧版备份在 `.runtime/history/`。草稿不能通过复制项目迁移；共享前请先写回，或导出。
 3. 源文件更新后，打开冲突页会先显示只读的磁盘最新版。横幅列出工作区、页名、草稿基准和当前磁盘版本。版本显示文件修改时间（按浏览器时区显示）和 SHA-256 的前 12 位，鼠标悬停可查看原始时间和完整哈希。未记录基准时间的旧草稿显示「时间未知」。点「处理版本冲突」可重新读取「查看最新源文件」或切换到「查看旧草稿」。切换会保留草稿，旧草稿可继续本地编辑，直接写回仍被阻止。「另存草稿副本」始终导出旧草稿的单页 HTML。「丢弃草稿…」会在二次确认并成功读取源文件后删除当前草稿。打开多个标签页时尽量不要同时编辑同一页；检测到本地草稿冲突会为当前标签页另存备用草稿，刷新同一标签页可找回。
-4. 「导出 HTML」输出当前所见版本的离线单页，内嵌字体、许可证，约 19 MB。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
+4. 「导出 HTML」输出当前所见版本的离线单页，默认允许批注，内嵌字体、许可证，约 19 MB。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
 
 ### 工具栏键盘操作
 
@@ -106,7 +106,12 @@ npm run test:browser
 
 在顶部点「批注」打开右侧面板。单选对象时默认批注该对象，也可以在「批注位置」改选整页或其他对象。批注跟随当前页，可定位原对象、回复、标记已解决或重新打开，并按状态筛选。对象移除后，批注仍保留并标记「原对象不存在」。
 
-发布批注后自动保存到工作区的 `.runtime/reviews/`，刷新浏览器或重启本地服务仍可查看。批注不修改页模型、草稿或章级审核状态，不进入 HTML/PDF 导出，也不随 Git 同步。当前版只支持 Studio 内审阅，尚不支持和导出 HTML 往返交换。
+发布批注后自动保存到工作区的 `.runtime/reviews/`，刷新或重启仍可查看。批注不会修改页模型、草稿或章级审批，也不随 Git 同步。
+
+1. **发稿。** Studio 普通 HTML 导出（包括条件导出）默认勾选「允许批注」，审阅面板默认收起。取消勾选可生成纯展示件。默认不携带已有批注；只有勾选「携带已有批注」才会随所选页面分享。文件不包含讲者备注或工作区路径。PDF、命令行导出、SOP 批准版和冲突草稿另存保持原样。
+2. **离线反馈。** 用浏览器打开本地 HTML，展开「审阅批注」，选择页和对象或「整页」。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。原文件不变；未下载的批注仅在当前窗口，不会自动恢复。
+3. **回收。** 在 Studio 的「批注 → 导入审阅反馈」选择 HTML 或 JSON，核对预检后按页选择合并。可以分批合并；勾选不会被重置。确认时只重验本次所选页，若其源或批注已变化，须重新预检。重复操作跳过，状态冲突不覆盖。磁盘未见对象的反馈仍保留在该页；缺页反馈显示在「缺页归档」，恢复同一页 ID 后回到页内。外工作区只能预览。写入按页原子执行，发生 I/O 失败时已保存页保留，可继续合并未写入的页。
+4. **迁移。** 搬迁同一工作区时复制 `.studio-review.json` 和 `.runtime/reviews/`，分别保留审阅身份和已存批注。用模板新建独立项目时不要复制这两个位置。
 
 ### 播放审阅与动画
 
@@ -125,7 +130,7 @@ npm run test:browser
 - **PDF** 把所选页合成一个文件。浏览器打印回退也只打印所选页。
 - **HTML** 输出一个离线 `.html` 文件。选择多页时，打开文件可按导出顺序滚动浏览，也可用顶部页码跳转。字体和许可证内嵌在文件里。
 
-选好后点「选择保存方式…」，沿用下文的系统另存、浏览器下载或预设导出根目录。条件导出对当前页使用所见版本，其他页优先使用可用的浏览器草稿。源文件由「写回源文件」单独维护。
+选好后点「选择保存方式…」，沿用下文的系统另存、浏览器下载或预设导出根目录。条件导出对当前页使用所见版本，其他页优先使用可用的浏览器草稿。HTML 在选择保存方式前固定范围、顺序及版本。源文件由「写回源文件」单独维护。
 
 ### 选择导出位置
 
@@ -385,7 +390,7 @@ The package includes one runnable sample for trying editing, drafts, and export.
 1. Click a text object once to select it, drag to move it, or double-click to edit at the clicked position. With the canvas focused, press `F2` to edit the selected text object. The editor preserves the object styling and expands within the canvas for long text, scrolling when needed without changing the object’s position or size. Press `Esc` to leave text editing. With text selected on the canvas, use `Ctrl/⌘+B` to bold it or **Apply Color** in Properties to recolor the selection. Pasting into text uses plain text. Properties also controls font, size, style, alignment, and text color. Rectangles support corner radii in pixels; shapes have separate fill, border color, and border width (0 means no border). Click a swatch to open the color picker, then use the eyedropper. If the system eyedropper is unavailable, sample an object's style color or click empty canvas to sample the background. Use the panel headers to collapse Outline or Properties independently. The **Pages** and **Layers** groups in the Outline also collapse independently. These settings survive refresh. On desktop, drag the inner edge of either side panel to resize it; widths survive refresh and collapse. Narrow viewports keep their existing layout.
 2. Edits are saved automatically as **drafts in the current browser** and recover on refresh. They do not silently overwrite HTML. Click **Write Back to Source** in the second toolbar row, review the diff, and confirm. The source is updated atomically and the prior version is backed up in `.runtime/history/`. Copying the project does not transfer browser drafts; write them back or export before sharing.
 3. If the source has changed, opening a conflicting page first shows the latest on-disk version read-only. The banner shows the workspace, page name, draft base, and current disk revision. Revisions show the file modification time in the browser's time zone and the first 12 characters of the SHA-256 hash. Hover to see the original timestamp and full hash. Older drafts without a base timestamp show **Time Unknown**. Use **Resolve Version Conflict** to reload **View Latest Source** or switch to **View Old Draft**. Previewing either version keeps the draft. You can edit the old draft locally, but direct writeback remains blocked. **Save Draft Copy** always exports the old draft as single-page HTML. **Discard Draft…** removes the current draft only after a second confirmation and successful source read. Avoid editing the same page in multiple tabs. If a draft conflict is detected, Studio saves a separate draft for the current tab, recoverable by refreshing that tab.
-4. **Export HTML** creates an offline single-page file of the version currently shown, with fonts and licenses embedded (about 19 MB). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
+4. **Export HTML** creates an offline single-page file of the version currently shown, with commenting enabled by default and fonts and licenses embedded (about 19 MB). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
 
 ### Toolbar Keyboard Controls
 
@@ -402,7 +407,12 @@ Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `En
 
 Click **Comments** in the top toolbar to open the sidebar. A single selected object is the default target; use **Comment Target** to choose the whole page or another object. The list follows the current page. Jump to an object, reply, resolve or reopen a thread, and filter by status. If an object is removed, its comments stay visible and the target is marked as missing.
 
-Posted comments are saved in the workspace's `.runtime/reviews/` directory and survive browser reloads and server restarts. They do not modify the slide model, drafts, or chapter approvals, and are not included in HTML/PDF exports or synced by Git. This version supports review within Studio only; HTML review round-tripping is not yet available.
+Posted comments are saved in the workspace's `.runtime/reviews/` directory and survive browser reloads and server restarts. They do not change slide models, drafts, or chapter approvals, and are not synced by Git.
+
+1. **Share.** Ordinary Studio HTML exports, including Selective Export, have **Allow Comments** enabled and the review panel collapsed by default. Uncheck it for a view-only file. Existing comments are shared for the selected pages only if you check **Include Existing Comments**. The file contains no speaker notes or workspace paths. PDF, CLI exports, SOP-approved exports, and conflict draft copies are unchanged.
+2. **Review offline.** Open the local HTML in a browser, expand **Review Comments**, and select a page and object or **Whole Page**. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. The original file is unchanged; edits not downloaded are held only in the current window.
+3. **Import.** Under **Comments → Import Review Feedback**, select HTML or JSON, check the preview, and choose which pages to merge. You can merge in batches without resetting the selection. Studio revalidates only the selected pages when you confirm; run Preview again if their sources or comments have changed. Duplicates are skipped and conflicting status changes are not overwritten. Feedback stays with its page even when the object is absent from the saved source. Feedback for a missing page appears in **Missing Page Archive** and returns to that page if its ID is restored. Other workspaces' files are preview-only. Writes are atomic per page: an I/O failure preserves pages already saved and lets you retry the rest.
+4. **Move a workspace.** Keep `.studio-review.json` and `.runtime/reviews/` with the workspace to preserve its review identity and saved comments, respectively. Do not carry them into a new project made from the template.
 
 ### Review Mode and Animation
 
@@ -421,7 +431,7 @@ Use **Move Up** and **Move Down** under **Export Order**, or choose **Restore Ou
 - **PDF** combines the selected pages into one file. Browser print fallback also prints only the selected pages.
 - **HTML** creates one offline `.html` file. For multiple pages, scroll in export order or jump using the page numbers at the top. Fonts and licenses are embedded.
 
-Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. Manage the source files separately with **Write Back to Source**.
+Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. HTML freezes the selected range, order, and versions before the save method is chosen. Manage the source files separately with **Write Back to Source**.
 
 ### Choose Where to Export
 

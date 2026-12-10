@@ -7,3 +7,6 @@ output/
 .env
 .env.*
 !.env.example
+
+# Portable local review identity; keep with the workspace when moving it.
+.studio-review.json

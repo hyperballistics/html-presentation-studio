@@ -23,6 +23,7 @@
 | [`new-page.mjs`](new-page.mjs) | 通过命令行创建并登记页面，同步更新叙事索引。 |
 | [`outline.mjs`](outline.mjs) | 校验大纲版本，更新分节、页面编排及对应的清单和叙事索引。 |
 | [`pdf.mjs`](pdf.mjs) | 调用本机 Chromium 将按序渲染的页面合成为 PDF。 |
+| [`review.mjs`](review.mjs) | 维护审阅身份、批注导入预检和合并、缺页归档；不写入实体或审批。 |
 | [`seed.mjs`](seed.mjs) | 从内置示例模型生成初始开场页，已有文件会阻止覆盖。 |
 | [`serve.mjs`](serve.mjs) | 启动本机工作台服务，提供静态资源及编辑、同步与导出接口。 |
 | [`storage.mjs`](storage.mjs) | 提供文件状态读取、原子发布和工作区写锁。 |

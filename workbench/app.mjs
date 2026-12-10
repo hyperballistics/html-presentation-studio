@@ -1,5 +1,8 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
 import {createAnnotations} from './annotations.mjs';
+import {freezeReviewPage,reviewStatusVersion} from './review.mjs';
+import {renderReviewHTML} from './review-html.mjs';
+import {mountReviewImport} from './review-import.mjs';
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove,resizePicture} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
@@ -1437,6 +1440,7 @@ const annotations=createAnnotations({
     (target.querySelector('.arrow-shaft')??target).scrollIntoView({block:'nearest',inline:'nearest'});
   },
 });
+mountReviewImport(api,annotations.reload);
 action('toggle-annotations',()=>{
   if(!model||busy)return;
   const panel=$('annotations-panel');
@@ -2001,9 +2005,13 @@ function exportLocation(label,file){
 const exportDialog=$('export-dialog');
 let choosingExport=false;
 const exportTypes={html:'text/html',pdf:'application/pdf'};
-function chooseExportDestination(format,filename){
+function chooseExportDestination(format,filename,{allowReview=false}={}){
   const pick=$('choose-export-file'), root=$('choose-export-root'), path=$('export-root-choice');
   const downloads=$('choose-export-download'), message=$('export-dialog-status');
+  const review=$('export-review'), include=$('export-include-annotations');
+  $('export-review-options').hidden=!allowReview;
+  review.checked=allowReview;include.checked=false;include.disabled=!review.checked;
+  review.onchange=()=>{include.disabled=!review.checked;if(include.disabled)include.checked=false;};
   const native=typeof window.showSaveFilePicker==='function';
   $('export-title').textContent=`保存 ${format.toUpperCase()}`;
   pick.hidden=!native;root.hidden=path.hidden=!catalog.export_root;
@@ -2016,7 +2024,8 @@ function chooseExportDestination(format,filename){
     exportDialog.addEventListener('close',()=>{
       pick.onclick=null;exportDialog.removeEventListener('cancel',cancel);
       const choice=exportDialog.returnValue;exportDialog.returnValue='';
-      resolve(choice==='file'&&file?{choice,file}:['root','download'].includes(choice)?{choice}:null);
+      const options={choice,review:allowReview&&review.checked,include:include.checked};
+      resolve(choice==='file'&&file?{...options,file}:['root','download'].includes(choice)?options:null);
     },{once:true});
     pick.onclick=async()=>{
       if(picking)return;
@@ -2068,7 +2077,7 @@ function chooseExportScope(){
   const snapshots=new Map(), draftIds=new Set();
   for(const {id} of pages){
     const current=id===model.id;
-    const snapshot=current?visiblePage():storedPageDraft(id);
+    const snapshot=current?visibleExportRecord():storedDraftRecord(id);
     if(snapshot)snapshots.set(id,snapshot);
     if(current?!previewSource&&dirty():!!snapshot)draftIds.add(id);
   }
@@ -2086,7 +2095,7 @@ function chooseExportScope(){
     const sectionCheck=checkbox(group,'export-scope-section',`${section.title}（${section.pages.length} 页）`);
     const pageChecks=section.pages.map(page=>{
       const {id,title}=page;ordinals.set(id,++pageNumber);
-      const input=checkbox(group,'export-scope-page',`${pageNumber}. ${snapshots.get(id)?.title??title}`,draftIds.has(id));
+      const input=checkbox(group,'export-scope-page',`${pageNumber}. ${snapshots.get(id)?.model.title??title}`,draftIds.has(id));
       checks.set(id,input);return input;
     });
     sectionCheck.disabled=!pageChecks.length;
@@ -2112,7 +2121,7 @@ function chooseExportScope(){
     selected.forEach(({id,title},i)=>{
       let entry=orderRows.get(id);
       if(!entry){
-        const label=`大纲第 ${ordinals.get(id)} 页 · ${snapshots.get(id)?.title??title}`;
+        const label=`大纲第 ${ordinals.get(id)} 页 · ${snapshots.get(id)?.model.title??title}`;
         const row=make('li','export-order-row'), position=make('span','export-order-position');
         row.dataset.pageId=id;
         const moveButton=(text,offset)=>{
@@ -2238,19 +2247,43 @@ function syncPlayer() {
   $('play-index').textContent=`${playIndex+1} / ${pageList.length}`;
   $('prev-page').disabled=playIndex===0;$('next-page').disabled=playIndex===pageList.length-1;
 }
-function storedPageDraft(id){
+function storedDraftRecord(id){
   try {
     const draft=JSON.parse(localStorage.getItem(tabDraftKey(draftKey(id))));
-    if(draft)return validate(draft.model,id);
+    if(draft)return {model:validate(draft.model,id),basis:{view:'draft',sourceRevision:draft.base,sourceModifiedAt:draft.base_modified_at}};
   } catch { /* A corrupt or inaccessible browser draft must not prevent reading the saved page. */ }
   return null;
+}
+const storedPageDraft=id=>storedDraftRecord(id)?.model;
+const savedExportRecord=result=>({model:result.model,basis:{view:'source',sourceRevision:result.revision,sourceModifiedAt:result.modified_at}});
+function visibleExportRecord(){
+  return !previewSource&&dirty()?{model,basis:{view:'draft',sourceRevision:draftBase,sourceModifiedAt:draftBaseTime}}:savedExportRecord(source);
 }
 async function pageSnapshot(id) {
   if(id===model.id)return visiblePage();
   return storedPageDraft(id)??(await api(endpoint(id))).model;
 }
 async function reviewedExportPage(scope,id){
-  return scope.snapshots.get(id)??(await api(endpoint(id))).model;
+  return scope.snapshots.get(id)?.model??(await api(endpoint(id))).model;
+}
+async function freezeHTML(scope){
+  const records=scope?await Promise.all(scope.pages.map(async({id})=>
+    scope.snapshots.get(id)??savedExportRecord(await api(endpoint(id))))):[visibleExportRecord()];
+  return records.map(({model,basis})=>freezeReviewPage(model,basis));
+}
+async function exportReview(frozen,filename,destination,manifestRevision,title){
+  const {workspaceId}=await api('/api/review/identity',{method:'POST'});
+  const seeds=destination.include?(await Promise.all(frozen.map(async({model:{id:pageId}})=>{
+    const {threads}=await api(`${endpoint(pageId)}/annotations`);
+    return threads.map(thread=>({pageId,id:thread.id,objectId:thread.anchor.objectId,objectLabel:thread.anchor.objectLabel,
+      status:thread.status,statusVersion:reviewStatusVersion(thread),messages:thread.messages}));
+  }))).flat():[];
+  if(destination.choice==='root'){
+    return (await api('/api/review/export',{method:'POST',body:JSON.stringify({snapshots:frozen,workspaceId,seeds,manifest_revision:manifestRevision})})).file;
+  }
+  const assets=await embedFonts();
+  const html=await renderReviewHTML(frozen,{title,embeddedFaces:assets.map(a=>a.face).join('\n'),licenses:assets.map(a=>a.license).join('\n\n')},{workspaceId,seeds});
+  return deliverBlob(new Blob([html],{type:'text/html;charset=utf-8'}),filename,destination);
 }
 let pendingReveals=[];
 function showReveals(){
@@ -2348,13 +2381,14 @@ async function printPDF(pages) {
   await document.fonts.ready;window.print();
 }
 window.addEventListener('afterprint',()=>{document.body.classList.remove('printing');printDeck.replaceChildren();printStyle.textContent='';});
-async function exportPages(format,pages,filename,destination,scope){
-  const manifestRevision=scope?.manifestRevision;
-  const models=await Promise.all(pages.map(({id})=>scope?reviewedExportPage(scope,id):pageSnapshot(id)));
+async function exportPages(format,pages,filename,destination,scope,frozen,htmlRevision){
+  const manifestRevision=scope?.manifestRevision??htmlRevision;
+  const models=frozen?.map(page=>page.model)??await Promise.all(pages.map(({id})=>scope?reviewedExportPage(scope,id):pageSnapshot(id)));
   const viaRoot=destination.choice==='root';
   if(format==='html'&&!viaRoot){
     const assets=await embedFonts();
-    const html=renderDeckHTML(models,{title:catalog.title,embeddedFaces:assets.map(a=>a.face).join('\n'),licenses:assets.map(a=>a.license).join('\n\n')});
+    const html=renderDeckHTML(models,{title:models.length===1?models[0].title:catalog.title,
+      embeddedFaces:assets.map(a=>a.face).join('\n'),licenses:assets.map(a=>a.license).join('\n\n')});
     return deliverBlob(new Blob([html],{type:'text/html;charset=utf-8'}),filename,destination);
   }
   const query=new URLSearchParams({delivery:viaRoot?'root':'browser'});
@@ -2369,7 +2403,7 @@ async function exportPages(format,pages,filename,destination,scope){
 async function requestExport(format,{conflictCopy=false,conditional=false}={}){
   if(busy||choosingExport)return;
   endInline();
-  let scope, snapshot, filename, destination;
+  let scope, snapshot, frozen, filename, destination, manifestRevision, title;
   choosingExport=true;
   try{
     if(conditional){
@@ -2377,11 +2411,19 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
       if(!scope)return;
       format=scope.format;
     }
-    if(format==='html'&&(!scope||scope.pages.length===1))snapshot=conflictCopy?model:scope?await reviewedExportPage(scope,scope.pages[0].id):await pageSnapshot(model.id);
+    manifestRevision=scope?.manifestRevision??catalog.manifest_revision;
+    title=catalog.title;
+    if(format==='html'){
+      if(conflictCopy)snapshot=model;
+      else{
+        frozen=await freezeHTML(scope);
+        if(frozen.length===1)snapshot=frozen[0].model;
+      }
+    }
     const stem=catalog.title.replace(/[\\/:*?"<>|]/g,'-').slice(0,100)||'slides';
-    filename=snapshot?`${snapshot.id}${(scope?scope.draftIds.has(snapshot.id):snapshot===model&&dirty())?'-draft':''}.html`:
+    filename=snapshot?`${snapshot.id}${(conflictCopy||frozen?.[0].basis.view==='draft')?'-draft':''}.html`:
       `${stem}${scope?'-选页':''}.${format}`;
-    destination=await chooseExportDestination(format,filename);
+    destination=await chooseExportDestination(format,filename,{allowReview:!!frozen});
   }catch(e){banner(e.message);return;}
   finally{choosingExport=false;}
   if(!destination)return;
@@ -2391,9 +2433,11 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
   for(const button of buttons)button.disabled=true;
   if(player.hidden)status(`正在导出 ${label}…`);else playStatus(`正在导出 ${label}…`,'pdf');
   try{
-    if(scope&&(await api('/api/manifest')).manifest_revision!==scope.manifestRevision)throw new Error('大纲已更新，请刷新工作台后重选导出范围。');
-    const file=snapshot?await exportHTML(snapshot,filename,destination):
-      await exportPages(format,scope?.pages??pageList,filename,destination,scope);
+    if((scope||frozen)&&!(frozen&&destination.choice==='root')&&
+      (await api('/api/manifest')).manifest_revision!==manifestRevision)throw new Error('大纲已更新，请刷新工作台后重选导出范围。');
+    const file=destination.review?await exportReview(frozen,filename,destination,manifestRevision,snapshot?.title??title):
+      conflictCopy?await exportHTML(snapshot,filename,destination):
+        await exportPages(format,scope?.pages??pageList,filename,destination,scope,frozen,frozen?manifestRevision:undefined);
     if(file)exportLocation(`已保存 ${label}`,file);
     if(!player.hidden)playStatus(file?`已保存 ${label} · ${file}`:'','pdf');
     announce(file?`已保存 ${label}。`:`${label} 导出已提交。`);

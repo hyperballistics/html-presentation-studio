@@ -223,6 +223,10 @@
     </div>
     <section id="annotations-panel" aria-labelledby="right-panel-title" tabindex="-1" hidden>
       <p id="annotation-page" class="muted"></p>
+      <div class="annotation-actions">
+        <button type="button" id="open-review-import" aria-haspopup="dialog">导入审阅反馈</button>
+        <button type="button" id="open-review-archive" aria-haspopup="dialog">缺页归档</button>
+      </div>
       <form id="annotation-form" method="post" aria-labelledby="annotation-compose-title">
         <h3 id="annotation-compose-title">添加批注</h3>
         <label class="field" id="annotation-target-field" for="annotation-target">批注位置
@@ -379,6 +383,11 @@
 <dialog id="export-dialog" aria-labelledby="export-title">
   <h2 id="export-title"></h2>
   <form method="dialog">
+    <fieldset id="export-review-options" hidden>
+      <legend>HTML 审阅</legend>
+      <label class="field inline"><input type="checkbox" id="export-review"> 允许批注</label>
+      <label class="field inline"><input type="checkbox" id="export-include-annotations"> 携带已有批注</label>
+    </fieldset>
     <div class="export-choices">
       <button type="button" id="choose-export-file" class="primary" autofocus>选择保存位置…</button>
       <button value="root" id="choose-export-root" aria-describedby="export-root-choice" hidden>保存到导出根目录</button>
@@ -388,6 +397,24 @@
     <p id="export-dialog-status" role="status" hidden></p>
     <div class="dialog-actions"><button value="cancel" id="cancel-export">取消</button></div>
   </form>
+</dialog>
+<dialog id="review-import-dialog" class="review-dialog" aria-labelledby="review-import-title">
+  <h2 id="review-import-title">导入审阅反馈</h2>
+  <label class="field" for="review-import-file">反馈文件（HTML / JSON）<input id="review-import-file" type="file" accept=".html,.htm,.json" autofocus></label>
+  <p id="review-import-status" role="status"></p>
+  <div id="review-import-pages" class="review-results"></div>
+  <form method="dialog" class="dialog-actions">
+    <button id="review-import-close">关闭</button>
+    <button type="button" id="review-import-recheck" hidden>重新预检</button>
+    <button type="button" id="review-import-confirm" class="primary" disabled>合并所选反馈</button>
+  </form>
+</dialog>
+<dialog id="review-archive-dialog" class="review-dialog" aria-labelledby="review-archive-title">
+  <h2 id="review-archive-title">缺页归档</h2>
+  <label class="field" id="review-archive-choice">页面<select id="review-archive-page"></select></label>
+  <p id="review-archive-status" role="status"></p>
+  <ol id="review-archive-list" class="annotation-messages review-results"></ol>
+  <form method="dialog" class="dialog-actions"><button>关闭</button></form>
 </dialog>
 <div id="print-deck" aria-hidden="true"></div>
 <div class="sr" id="announcement" role="status"></div>

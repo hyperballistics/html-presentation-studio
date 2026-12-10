@@ -863,3 +863,144 @@ test('straight and elbow connectors support plain, single and double arrowheads'
     assert.deepEqual(readHTML(html,id),model);
   }
 });
+
+test('review identity survives a workspace move but is not copied from the template',async()=>{
+  const {reviewIdentity}=await import('./review.mjs');
+  const root=await mkdtemp(join(tmpdir(),'studio-review-'));
+  try{
+    const a=join(root,'a'), b=join(root,'b'), fresh=join(root,'fresh');
+    await Promise.all([mkdir(a),mkdir(fresh)]);
+    assert.equal(await reviewIdentity(a,false),null);
+    const id=await reviewIdentity(a,true);
+    assert.match(id,/^[a-f0-9-]{36}$/);
+    await rename(a,b);
+    assert.equal(await reviewIdentity(b,false),id);
+    assert.notEqual(await reviewIdentity(fresh,true),id);
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('review snapshots are immutable from the caller and distinguish drafts sharing a source',async()=>{
+  const {freezeReviewPage,reviewPage}=await import('../workbench/review.mjs');
+  const basis={view:'draft',sourceRevision:revision(source),sourceModifiedAt:null};
+  const draft=structuredClone(original);
+  draft.notes='Never embed these notes';
+  const frozen=freezeReviewPage(draft,basis);
+  draft.objects[0].text='Later draft';
+  const [old,next]=await Promise.all([reviewPage(frozen),reviewPage(freezeReviewPage(draft,basis))]);
+  assert.equal(frozen.model.objects[0].text,original.objects[0].text);
+  assert.equal(old.sourceModifiedAt,null);
+  assert.equal(old.sourceRevision,next.sourceRevision);
+  assert.notEqual(old.fingerprint,next.fingerprint);
+  assert.doesNotMatch(JSON.stringify(old),/Never embed these notes|sections\//);
+  assert.deepEqual(old.objects,[{id:'hero-title',label:'测试页'}]);
+});
+
+test('portable review HTML puts only the approved snapshot map in an inert, limited block',async()=>{
+  const {renderReviewHTML}=await import('../workbench/review-html.mjs');
+  const {freezeReviewPage,reviewPage,parseReviewFile,reviewVersion}=await import('../workbench/review.mjs');
+  const model={...original,notes:'INTERNAL SPEAKER NOTES'};
+  const snapshot=freezeReviewPage(model,{view:'draft',sourceRevision:revision(source)});
+  const page=await reviewPage(snapshot);
+  const uuid='dc44c809-2390-4ac2-a456-e67810a5f18d';
+  const feedback={version:reviewVersion,workspaceId:uuid,pages:[page],seeds:[],operations:[
+    {op:'add',id:uuid,threadId:uuid,pageId:id,objectId:null,createdAt:'2026-12-10T00:00:00.000Z',body:'</script><img onerror="bad()">'}
+  ]};
+  const options={title:'Review',embeddedFaces:'',licenses:''};
+  const html=await renderReviewHTML([snapshot],options,feedback);
+  assert.deepEqual(parseReviewFile(html),feedback);
+  assert.doesNotMatch(html,/INTERNAL SPEAKER NOTES|slide-model|<img onerror/);
+  assert.match(html,/script-src 'sha256-/);
+  assert.match(html,/data-edit-id="hero-title"/);
+  assert.throws(()=>parseReviewFile(html+html),/唯一/);
+  assert.throws(()=>parseReviewFile(JSON.stringify({...feedback,pages:[{...page,file:'/private/model.html'}]})),/页映射/);
+  assert.throws(()=>parseReviewFile(JSON.stringify({...feedback,operations:[{...feedback.operations[0],body:'x'.repeat(2001)}]})),/批注数据/);
+  assert.throws(()=>parseReviewFile(JSON.stringify({data:'x'.repeat(2_000_000)})),/2 MB/);
+  await assert.rejects(renderReviewHTML([freezeReviewPage(model,{view:'source',sourceRevision:revision(source)})],
+    options,feedback),/页映射/);
+});
+
+test('review imports merge independently, reject stale previews, and archive missing pages without changing sources',async t=>{
+  const {reviewIdentity,processReview,reviewArchive}=await import('./review.mjs');
+  const {pageAnnotations}=await import('./annotations.mjs');
+  const {freezeReviewPage,reviewPage,reviewVersion}=await import('../workbench/review.mjs');
+  const {randomUUID}=await import('node:crypto');
+  const root=await mkdtemp(join(tmpdir(),'studio-return-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,folder,'pages'),{recursive:true});
+  await Promise.all([[name,source],[`${folder}/section.md`,'# Fixture'],['deck.manifest.json',JSON.stringify(manifest)],['STORYLINE.md',story]].map(([file,bytes])=>writeFile(join(root,file),bytes)));
+  const ws=await openWorkspace(root), workspaceId=await reviewIdentity(root,true);
+  const current=await ws.read(id), basis={view:'source',sourceRevision:current.revision,sourceModifiedAt:current.modifiedAt};
+  const deletedModel={...original,id:'deleted-page',title:'已删页'};
+  const maps=[await reviewPage(freezeReviewPage(original,basis)),await reviewPage(freezeReviewPage(deletedModel,{...basis,sourceRevision:revision(renderHTML(deletedModel))}))];
+  const createdAt='2026-12-10T01:00:00.000Z';
+  const add=(pageId,objectId,body,uuid=randomUUID())=>({id:uuid,threadId:uuid,op:'add',pageId,objectId,body,createdAt});
+  const first=add(id,'hero-title','原对象反馈');
+  const orphan=add(deletedModel.id,null,'缺页反馈');
+  const packet={version:reviewVersion,workspaceId,pages:maps,seeds:[],operations:[first,orphan]};
+  const preview=p=>processReview(ws,p);
+  const confirm=(p,v)=>processReview(ws,p,v.pages.filter(p=>p.canApply).map(({id,ticket})=>({id,ticket})));
+  let pending=await preview(packet);
+  assert.deepEqual(pending.pages.map(p=>p.location),['current','deleted-page']);
+  assert.equal((await pageAnnotations(ws,id)).threads.length,0);
+  assert.equal((await preview({...packet,workspaceId:randomUUID()})).foreign,true);
+  const changed=renderHTML({...original,objects:[]});
+  await writeFile(join(root,name),changed);
+  await assert.rejects(confirm(packet,pending),e=>e.status===409);
+  assert.equal((await pageAnnotations(ws,id)).threads.length,0);
+  pending=await preview(packet);
+  assert.equal(pending.pages[0].location,'older');
+  assert.equal(pending.pages[0].operations[0].missingObject,true);
+  assert.deepEqual((await confirm(packet,pending)).pages.map(p=>p.status),['saved','saved']);
+  assert.equal((await reviewArchive(ws,deletedModel.id)).threads[0].messages[0].body,'缺页反馈');
+  assert.deepEqual(await reviewArchive(ws),['deleted-page']);
+  assert.equal((await preview(packet)).pages[0].operations[0].result,'duplicate');
+  // A restored page keeps its previous offline feedback and operation IDs.
+  const restoredFile=`${folder}/pages/${deletedModel.id}.html`;
+  await writeFile(join(root,restoredFile),renderHTML(deletedModel));
+  const restoredManifest=structuredClone(manifest);
+  restoredManifest.sections[0].pages.push({id:deletedModel.id,title:deletedModel.title,file:restoredFile});
+  await writeFile(join(root,'deck.manifest.json'),JSON.stringify(restoredManifest));
+  const restored=await openWorkspace(root);
+  assert.deepEqual(await reviewArchive(restored),[]);
+  assert.equal((await pageAnnotations(restored,deletedModel.id)).threads[0].messages[0].body,'缺页反馈');
+  assert.equal((await preview(packet)).pages[1].operations[0].result,'duplicate');
+  // Existing split archives are read through both stores exactly once on the next save.
+  const doc=await pageAnnotations(restored,deletedModel.id);
+  const legacyThread=structuredClone(doc.threads[0]);
+  legacyThread.messages.push({id:randomUUID(),body:'旧归档分支',createdAt});
+  legacyThread.status='resolved';legacyThread.statusUpdatedAt='2026-12-10T02:00:00.000Z';legacyThread.statusVersion=randomUUID();
+  legacyThread.statusHistory=[legacyThread.statusVersion];
+  const legacyPath=join(await restored.runtime('reviews'),`.archive-${deletedModel.id}.json`);
+  const legacyBytes=JSON.stringify({...doc,threads:[legacyThread]});
+  await writeFile(legacyPath,legacyBytes);
+  const merged=await pageAnnotations(restored,deletedModel.id,{op:'reply',id:legacyThread.id,body:'恢复后回复'});
+  assert.equal(merged.threads[0].status,'resolved');
+  assert.deepEqual(merged.threads[0].messages.map(m=>m.body),['缺页反馈','旧归档分支','恢复后回复']);
+  assert.deepEqual(await pageAnnotations(restored,deletedModel.id),merged);
+  assert.equal(await readFile(legacyPath,'utf8'),legacyBytes);
+  // Confirmation must not analyze an unchecked page.
+  const selectedOnly={...packet,operations:[add(id,null,'所选页'),add(deletedModel.id,null,'未选页')]};
+  const selection=await preview(selectedOnly);
+  await writeFile(join(root,restoredFile),'<!doctype html><p>临时不可读取</p>');
+  assert.deepEqual((await processReview(ws,selectedOnly,selection.pages.slice(0,1).map(({id,ticket})=>({id,ticket})))).pages,
+    [{id,status:'saved'}]);
+  await writeFile(join(root,'deck.manifest.json'),JSON.stringify(manifest));
+  assert.equal((await reviewArchive(await openWorkspace(root),deletedModel.id)).threads[0].messages.at(-1).body,'恢复后回复');
+  const event=(op,fields)=>({id:randomUUID(),threadId:first.id,pageId:id,createdAt,op,...fields});
+  const close=event('status',{expected:first.id,status:'resolved'});
+  const reopen=event('status',{expected:close.id,status:'open'});
+  const alice={...packet,operations:[event('reply',{body:'Alice'}),close,reopen]};
+  const bob={...packet,operations:[event('reply',{body:'Bob'}),event('status',{expected:first.id,status:'resolved'})]};
+  await confirm(alice,await preview(alice));
+  assert.deepEqual((await preview(alice)).pages[0].operations.map(o=>o.result),['duplicate','duplicate','duplicate']);
+  const beforeBob=await preview(bob);
+  assert.deepEqual(beforeBob.pages[0].operations.map(o=>o.result),['apply','status-conflict']);
+  await confirm(bob,beforeBob);
+  const [thread]=(await pageAnnotations(ws,id)).threads;
+  assert.equal(thread.status,'open');
+  assert.deepEqual(thread.messages.map(m=>m.body),['原对象反馈','Alice','Bob']);
+  assert.equal(await readFile(join(root,name),'utf8'),changed);
+  assert.equal(await readFile(join(root,'deck.manifest.json'),'utf8'),JSON.stringify(manifest));
+  assert.equal(await readFile(join(root,'STORYLINE.md'),'utf8'),story);
+  await assert.rejects(stat(join(root,'.runtime','sop')),{code:'ENOENT'});
+});

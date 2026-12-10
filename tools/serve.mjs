@@ -10,11 +10,17 @@ import {sopPolicy} from './sop-policy.mjs';
 import {changeOutline} from './outline.mjs';
 import {updateContext} from './context.mjs';
 import {pageAnnotations} from './annotations.mjs';
+import {processReview,reviewArchive,reviewIdentity} from './review.mjs';
 import {exportPDF} from './pdf.mjs';
 import {validate,pageBodyLimit,fontAssets,fontFace,renderHTML,renderDeckHTML} from '../workbench/model.mjs';
+import {renderReviewHTML} from '../workbench/review-html.mjs';
+import {reviewFileLimit,reviewPageLimit} from '../workbench/review.mjs';
 
 const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript'], '/rich-text.mjs':['rich-text.mjs','text/javascript'], '/prosemirror.bundle.mjs':['prosemirror.bundle.mjs','text/javascript']};
 files['/annotations.mjs']=['annotations.mjs','text/javascript'];
+files['/review.mjs']=['review.mjs','text/javascript'];
+files['/review-html.mjs']=['review-html.mjs','text/javascript'];
+files['/review-import.mjs']=['review-import.mjs','text/javascript'];
 for(const [,name,license] of fontAssets){files[`/fonts/${name}`]=[`fonts/${name}`,'font/woff2'];files[`/fonts/${license}`]=[`fonts/${license}`,'text/plain'];}
 const allowedHost=/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const json=async (req,limit=pageBodyLimit)=>{
@@ -92,6 +98,33 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         if(method==='GET'&&diff)return send(200,await sop.diff(diff[1]));
         throw httpError(404,'未找到 SOP 入口。');
       }
+      if(method==='POST'&&path==='/api/review/identity')return send(200,{workspaceId:await reviewIdentity(root,true)});
+      if(method==='POST'&&['/api/review/preview','/api/review/import'].includes(path)){
+        const body=await json(req,reviewFileLimit+32_000);
+        const confirm=path==='/api/review/import';
+        if(confirm&&!Array.isArray(body?.selection))throw httpError(400,'缺少审阅确认范围。');
+        return send(200,await enqueue(()=>readCurrent(ws=>processReview(ws,body?.packet,confirm?body.selection:null))));
+      }
+      if(method==='GET'&&path==='/api/review/archive'){
+        const id=searchParams.get('page');
+        return send(200,await readCurrent(async ws=>reviewArchive(sop?ws:await openWorkspace(ws.root),id??undefined)));
+      }
+      if(method==='POST'&&path==='/api/review/export'&&exports){
+        const {snapshots,workspaceId,seeds,manifest_revision}=await json(req,8_000_000);
+        const current=await readCurrent(()=>openWorkspace(workspace.root));
+        if(manifest_revision!==revision(current.manifestText))throw httpError(409,'大纲已更新，请刷新工作台后重选导出范围。');
+        if(!Array.isArray(snapshots)||!snapshots.length||snapshots.length>reviewPageLimit||
+          snapshots.some(page=>!current.pages.has(page?.model?.id))||typeof workspaceId!=='string'||workspaceId!==await reviewIdentity(root,false)){
+          throw httpError(400,'审阅导出范围或工作区不匹配。');
+        }
+        const single=snapshots.length===1?snapshots[0].model:null;
+        const title=single?.title??current.manifest.title;
+        const assets=await embeddedFonts(root,{licenses:true});
+        let html;
+        try{html=await renderReviewHTML(snapshots,{title,...assets},{workspaceId,seeds});}
+        catch(e){throw httpError(400,e.message);}
+        return send(201,{file:await exports.save(single?.id??'slides-selection','html',html)});
+      }
       const selected=searchParams.get('scope')==='selected';
       if(method==='POST'&&path==='/api/html'&&exports&&!selected){
         const model=await json(req), id=model?.id;
@@ -125,8 +158,9 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
           }catch(e){throw httpError(400,e.message);}
           if(!pdf){
             const assets=await embeddedFonts(root,{licenses:true});
-            const html=renderDeckHTML(models,{title:current.manifest.title,...assets});
-            return send(201,{file:await exports.save('slides-selection','html',html)});
+            const single=models.length===1?models[0]:null;
+            const html=renderDeckHTML(models,{title:single?.title??current.manifest.title,...assets});
+            return send(201,{file:await exports.save(single?.id??'slides-selection','html',html)});
           }
           const bytes=await exportPDF(root,models), stem=selected?'slides-selection':'slides';
           if(exports&&searchParams.get('delivery')!=='browser')return send(201,{file:await exports.save(stem,'pdf',bytes)});

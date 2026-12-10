@@ -318,6 +318,15 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 .annotation-messages time{font-size:11px;color:var(--muted)}
 #slide .object.annotation-located{outline:2px dashed var(--accent);outline-offset:-3px}
 #slide svg.annotation-located .arrow-shaft{filter:drop-shadow(0 0 3px var(--accent))}
+.review-dialog{width:min(36rem,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.review-results{display:grid;gap:8px;max-height:52vh;overflow:auto;overscroll-behavior:contain}
+.review-results fieldset{border:1px solid var(--line);border-radius:7px;padding:5px 10px;min-width:0}
+.review-results legend{max-width:100%;overflow-wrap:anywhere}
+.review-results li{overflow-wrap:anywhere}
+.review-results p{white-space:pre-wrap;overflow-wrap:anywhere}
+.review-chips{display:flex;flex-wrap:wrap;gap:4px;margin-block:4px}
+.review-dialog [role=status]:empty{display:none}
+#export-review-options{margin-block-end:12px;border-block-end:1px solid var(--line);padding-block-end:10px}
 :is(#conflict-dialog,#discard-dialog) .dialog-actions{flex-wrap:wrap}
 #conflict-status:empty,#discard-status:empty{display:none}
 
