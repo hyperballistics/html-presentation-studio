@@ -77,7 +77,7 @@ export function mountRichText(element,object,offset,{change,selection,key,limit}
       }
       if(key(event))return true;
       if(event.key!=='Enter')return false;
-      editor.dispatch(state.tr.replaceSelectionWith(schema.nodes.lineBreak.create()));
+      editor.dispatch(state.tr.replaceSelectionWith(schema.nodes.lineBreak.create()).scrollIntoView());
       return true;
     },
     handlePaste(editor,event){
@@ -86,7 +86,7 @@ export function mountRichText(element,object,offset,{change,selection,key,limit}
         const {state}=editor, {selection}=state;
         const marks=state.storedMarks??selection.$from.marks();
         const nodes=inlineNodes(text.replace(/\r\n?/g,'\n'),marks);
-        editor.dispatch(state.tr.replaceSelection(new Slice(Fragment.fromArray(nodes),0,0)));
+        editor.dispatch(state.tr.replaceSelection(new Slice(Fragment.fromArray(nodes),0,0)).scrollIntoView());
       }
       return true;
     },

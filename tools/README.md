@@ -12,6 +12,7 @@
 |---|---|
 | [`README.md`](README.md) | 索引本地服务、命令行工具和测试。 |
 | [`agent.mjs`](agent.mjs) | 签发单对象编辑请求，审阅或按明确选项应用 Agent 提案。 |
+| [`annotations.mjs`](annotations.mjs) | 以独立的版本化记录保存批注、回复和解决状态，保留页／对象 ID 与所见版本来源。 |
 | [`browser.test.mjs`](browser.test.mjs) | 在临时双页工作区对复制、框选、写回与冲突恢复做 Chromium 回归测试。 |
 | [`bundle-editor.mjs`](bundle-editor.mjs) | 使用锁定的开发依赖重建离线编辑器模块和第三方许可声明。 |
 | [`check.mjs`](check.mjs) | 校验清单、叙事索引、页面模型、静态投影和字体文件。 |

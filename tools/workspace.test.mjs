@@ -49,6 +49,21 @@ test('image crop keeps original raster data and applies to saved and print proje
   assert.throws(()=>validate({...model,objects:[{...box,crop}]}),/裁剪/);
 });
 
+test('explicit picture stretch survives HTML and print projection without changing crop coordinates',()=>{
+  const stretched={...rasterObject,imageFit:'stretch'};
+  const crop={x:10,y:5,w:60,h:40,sourceW:100,sourceH:50};
+  for(const picture of [stretched,{...stretched,crop}]){
+    const model={...original,objects:[picture]}, html=renderHTML(model);
+    assert.deepEqual(readHTML(html,id),model);
+    const style=picture.crop?/position:relative;overflow:hidden;width:100%;height:100%/:/object-fit:fill/;
+    assert.match(html,style);
+    assert.match(renderPDFSource([model],''),style);
+  }
+  assert.throws(()=>validate({...original,objects:[{...stretched,imageFit:'cover'}]}),/缩放/);
+  const {image,...noImage}=stretched;
+  assert.throws(()=>validate({...original,objects:[noImage]}),/缩放/);
+});
+
 test('canonical HTML renders safe literal text and rejects projection drift',()=>{
   const model=structuredClone(original), o=model.objects[0];
   o.text='</script><img src=x onerror=alert(1)>\n测试';
@@ -254,6 +269,47 @@ test('one click can reveal a selection; changing, splitting and deleting cues pr
   assert.doesNotMatch(renderPDFSource([changed],''),/data-(?:transition|reveal)=|aria-hidden=/);
 });
 
+test('annotations are scoped, versioned and persisted independently of source files',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'html-studio-annotations-'));
+  await mkdir(join(dir,folder,'pages'),{recursive:true});
+  await writeFile(join(dir,folder,'section.md'),'fixture');
+  await writeFile(join(dir,name),source);
+  await writeFile(join(dir,'deck.manifest.json'),JSON.stringify(manifest));
+  await writeFile(join(dir,'STORYLINE.md'),story);
+  let server;
+  const start=async()=>{
+    server=await makeServer(dir);server.listen(0,'127.0.0.1');await once(server,'listening');
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  const stop=()=>new Promise(resolve=>server.close(resolve));
+  t.after(async()=>{if(server?.listening)await stop();await rm(dir,{recursive:true,force:true});});
+  let origin=await start();
+  const url=()=>`${origin}/api/pages/${id}/annotations`;
+  const post=(body,site=origin)=>fetch(url(),{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const add={op:'add',objectId:'hero-title',objectLabel:'标题',view:'source',sourceRevision:revision(source),body:'请复核。'};
+  assert.deepEqual(await (await fetch(url())).json(),{version:1,threads:[]});
+  assert.equal((await post(add,'https://other.invalid')).status,403);
+  assert.equal((await post({...add,body:'  '})).status,400);
+  assert.equal((await post({...add,objectId:'missing'})).status,409);
+  assert.equal((await post({...add,sourceRevision:revision('obsolete')})).status,409);
+  const added=await post(add);
+  assert.equal(added.status,201);
+  const {threads:[thread]}=await added.json();
+  assert.deepEqual(thread.anchor,{pageId:id,objectId:'hero-title',objectLabel:'标题'});
+  assert.deepEqual(thread.base,{view:'source',sourceRevision:revision(source)});
+  assert.match(thread.id,/^[0-9a-f-]{36}$/);
+  const replies=await Promise.all(['同意。','已核对。'].map(body=>post({op:'reply',id:thread.id,body})));
+  assert.deepEqual(replies.map(res=>res.status),[200,200]);
+  const resolved=await post({op:'status',id:thread.id,status:'resolved'});
+  const expected=await resolved.json();
+  assert.equal(expected.threads[0].status,'resolved');
+  assert.equal(expected.threads[0].messages.length,3);
+  assert.equal((await fetch(`${origin}/.runtime/reviews/${id}.json`)).status,404);
+  await stop();origin=await start();
+  assert.deepEqual(await (await fetch(url())).json(),expected);
+  assert.equal(await readFile(join(dir,name),'utf8'),source);
+});
+
 test('loopback API: task receipt, guarded atomic write, competing writer 412, backup and static route allowlist',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'html-studio-'));
   await mkdir(join(dir,folder,'pages'),{recursive:true});
@@ -372,16 +428,15 @@ test('configured export writes standalone drafts to the selected directory witho
   const selection={models:[draft,second],manifest_revision:revision(manifestText)};
   assert.equal((await conditional({...selection,models:[]},'pdf')).status,400);
   assert.equal((await conditional({...selection,models:[draft,draft]})).status,400);
-  assert.equal((await conditional({...selection,models:[second,draft]})).status,400);
-  assert.equal((await conditional({...selection,models:[{...draft,id:'../escape'}]})).status,400);
+  assert.equal((await conditional({...selection,models:[{...draft,id:'p03-unregistered'}]})).status,400);
   assert.equal((await conditional({...selection,manifest_revision:catalog.manifest_revision})).status,409);
-  const exported=await conditional(selection);
+  const exported=await conditional({...selection,models:[second,draft]});
   assert.equal(exported.status,201);
   const delivered=(await exported.json()).file;
   assert.equal(delivered.startsWith(`${absDest}/slides-selection-`),true);
   assert.equal(delivered.endsWith('.html'),true);
   const document=await readFile(delivered,'utf8');
-  assert.deepEqual([...document.matchAll(/data-page-id="([^"]+)"/g)].map(match=>match[1]),[id,second.id]);
+  assert.deepEqual([...document.matchAll(/data-page-id="([^"]+)"/g)].map(match=>match[1]),[second.id,id]);
   assert.match(document,/未写回的草稿/);
   assert.match(document,/data:font\/woff2;base64,/);
   assert.equal(source,await readFile(join(root,name),'utf8'));

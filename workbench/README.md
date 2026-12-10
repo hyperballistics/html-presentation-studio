@@ -11,6 +11,7 @@
 | 文件 | 说明 |
 |---|---|
 | [`README.md`](README.md) | 索引浏览器工作台的入口、交互模块和字体资源。 |
+| [`annotations.mjs`](annotations.mjs) | 管理当前页的批注面板、对象定位、回复与状态筛选，不修改页模型。 |
 | [`app.mjs`](app.mjs) | 管理浏览器端编辑、草稿、审阅、写回和导出交互。 |
 | [`index.html`](index.html) | 定义工作台界面结构、控件和对话框。 |
 | [`model.mjs`](model.mjs) | 定义演示模型、规格与主题，校验内容并生成 HTML 和 PDF 渲染源。 |

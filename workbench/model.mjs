@@ -61,7 +61,7 @@ export function isSourceURL(value) {
   try {const url=new URL(value);return url.protocol==='https:'&&!!url.hostname&&!url.username&&!url.password&&!value.split(/[/?#]/)[2].includes('@');}catch{return false;}
 }
 // Only bounded offline raster data, with an explicit MIME and matching file signature.
-export const rasterImageCSS='display:block;width:100%;height:100%;object-fit:contain;object-position:right center;pointer-events:none';
+const rasterImageCSS='display:block;width:100%;height:100%;object-fit:contain;object-position:right center;pointer-events:none';
 export const rasterDataLimit=256_000, pageBodyLimit=800_000;
 export function isRasterImage(value) {
   if(typeof value!=='string'||value.length>rasterDataLimit)return false;
@@ -70,7 +70,7 @@ export function isRasterImage(value) {
   return m[1]==='png'?m[2].startsWith('iVBORw0KGgo'):m[2].startsWith('/9j/');
 }
 const propKeys = o => o.type==='arrow'?arrowFields:[...boxFields,...Object.keys(borderDefaults)];
-const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights']:o.type==='rect'?['image','crop']:[])];
+const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights']:o.type==='rect'?['image','crop','imageFit']:[])];
 const idPattern = /^[a-z][a-z0-9-]{0,59}$/;
 export const isHexColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const plain = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -226,6 +226,7 @@ export function validate(model, pageId = model?.id) {
     }
     req(!Object.hasOwn(o,'href')||o.href===''||(isSourceURL(o.href)&&o.text.trim().length>0), `${o.id} 的来源链接须使用有效 HTTPS 地址和可见文字。`);
     req(!Object.hasOwn(o,'image')||(isRasterImage(o.image)&&o.text.trim().length>0), `${o.id} 的图片须为带替代文本的本地 PNG/JPEG（数据不超过 256000 字符）。`);
+    req(!Object.hasOwn(o,'imageFit')||(o.image&&o.imageFit==='stretch'), `${o.id} 的图片缩放模式无效。`);
     if(Object.hasOwn(o,'crop')){
       const c=o.crop;
       req(o.image&&exact(c,['x','y','w','h','sourceW','sourceH'])&&bounded(c.sourceW,1,32768)&&bounded(c.sourceH,1,32768)&&
@@ -323,17 +324,19 @@ export const sourceLinkCSS = '.source-link{color:inherit;text-decoration:underli
 export const objectCSS = 'position:absolute;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;';
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const cropBoxCSS='width:100%;height:100%;container-type:size;display:grid;place-items:center end;pointer-events:none';
-export function rasterCropStyles({x,y,w,h,sourceW,sourceH}) {
+export function rasterPictureStyles(o) {
+  const stretch=o.imageFit==='stretch';
+  if(!o.crop)return {image:stretch?rasterImageCSS.replace('object-fit:contain','object-fit:fill'):rasterImageCSS};
+  const {x,y,w,h,sourceW,sourceH}=o.crop;
   return {
-    frame:`position:relative;overflow:hidden;aspect-ratio:${w}/${h};width:min(100%,${100*w/h}cqh)`,
+    frame:`position:relative;overflow:hidden;${stretch?'width:100%;height:100%':`aspect-ratio:${w}/${h};width:min(100%,${100*w/h}cqh)`}`,
     image:`position:absolute;display:block;max-width:none;width:${100*sourceW/w}%;height:${100*sourceH/h}%;left:${-100*x/w}%;top:${-100*y/h}%`,
   };
 }
 function renderRaster(o,alt) {
   const image=style=>`<img src="${o.image}" alt="${alt}" draggable="false" style="${style}">`;
-  if(!o.crop)return image(rasterImageCSS);
-  const styles=rasterCropStyles(o.crop);
-  return `<div style="${cropBoxCSS}"><div style="${styles.frame}">${image(styles.image)}</div></div>`;
+  const styles=rasterPictureStyles(o);
+  return styles.frame?`<div style="${cropBoxCSS}"><div style="${styles.frame}">${image(styles.image)}</div></div>`:image(styles.image);
 }
 // Shared by the live canvas, thumbnails, player and all static projections.
 export function pageBackgroundStyle(page) {

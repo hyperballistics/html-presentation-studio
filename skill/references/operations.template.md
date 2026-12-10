@@ -19,7 +19,17 @@ The server binds to loopback only. Use one workbench instance per workspace, one
 ## Draft Conflicts and Text Formatting
 
 - On a conflicted page, the workbench opens the latest saved source in read-only mode. The banner identifies the workspace and page and shows the draft base and disk revision with their source modification times. Older drafts without recorded base times show an unknown time. Use **处理版本冲突** to switch between **查看最新源文件** and **查看旧草稿** while preserving the draft. **另存草稿副本** exports the draft regardless of the preview. Direct writeback remains blocked during a conflict. Discard only with the author's explicit confirmation.
+- In Studio versions with double-click text editing, click once to select and drag to move. Double-click to edit at the clicked position, or press `F2` with the selected text object and the canvas focused. The inline editor expands within the canvas and scrolls for long text without resizing the object. Press `Esc` to exit editing.
 - Under **属性 → 文本**, color and bold apply to selected characters, or to the entire text box when no characters are selected. A whole-box change replaces local overrides for that property only. **恢复默认** clears local color overrides in the current scope. These styles live in `slide-model` and carry through playback and export. Check the target workbench supports the range fields before writing them to an existing workspace.
+
+## Picture Resize
+
+In supported workbenches, **图片 → 缩放模式** defaults to proportional resizing of the current frame. Drag the handle, use its arrow keys, or edit width or height in Properties. Choose **自由拉伸** to resize the axes independently and stretch the visible image, including any applied crop. The mode is undoable and is saved to the page only through writeback; use a compatible Studio to reopen a page written with free stretch.
+
+## Selective Export and Comments
+
+- **条件导出** combines selected sections, individual pages, and outline-number ranges. If **导出顺序** is available, move rows for this export only. The page-range input still uses original outline numbers. HTML produces one offline file, including for multiple pages. A UI export can include drafts; it does not write source.
+- **批注** opens the current page's threads. Choose the whole page or an object, then add, reply, resolve, or reopen. A missing object does not delete its thread. Posted comments are saved in `.runtime/reviews/`, independent of source, browser drafts, and SOP approvals. Resolving a thread does not authorize a write or approve a page. This Studio-only workflow does not export or import comments through HTML or PDF, and Git does not transfer the local review store.
 
 ## Smart Drag Alignment
 

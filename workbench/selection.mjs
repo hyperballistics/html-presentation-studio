@@ -2,6 +2,17 @@ import {pageSize,endpointPoint,arrowRoute,styleLimits} from './model.mjs';
 
 const limit=(v,min,max)=>Math.min(max,Math.max(min,v));
 const int=(v,min,max)=>Math.round(limit(v,min,max));
+// Anchor at the top-left. Clamp one scale before rounding either axis.
+export function resizePicture(o,dimensions,size,reference=o){
+  const maxW=size.w-o.x, maxH=size.h-o.y;
+  const {w=o.w,h=o.h}=dimensions;
+  if(o.imageFit==='stretch')return {w:int(w,24,maxW),h:int(h,24,maxH)};
+  const {w:baseW,h:baseH}=reference;
+  const requested=dimensions.w===undefined?h/baseH:dimensions.h===undefined?w/baseW:
+    (w*baseW+h*baseH)/(baseW**2+baseH**2);
+  const scale=limit(requested,Math.max(24/baseW,24/baseH),Math.min(maxW/baseW,maxH/baseH));
+  return {w:int(baseW*scale,24,maxW),h:int(baseH*scale,24,maxH)};
+}
 export const rectBetween = (a,b) => ({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)});
 const line = (o,objects) => [endpointPoint(o.from,objects),endpointPoint(o.to,objects)];
 const bounds = (o,objects) => o.type==='arrow'?rectBetween(...line(o,objects)):o;

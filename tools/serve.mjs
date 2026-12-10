@@ -9,10 +9,12 @@ import {openSop} from './sop.mjs';
 import {sopPolicy} from './sop-policy.mjs';
 import {changeOutline} from './outline.mjs';
 import {updateContext} from './context.mjs';
+import {pageAnnotations} from './annotations.mjs';
 import {exportPDF} from './pdf.mjs';
 import {validate,pageBodyLimit,fontAssets,fontFace,renderHTML,renderDeckHTML} from '../workbench/model.mjs';
 
 const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript'], '/rich-text.mjs':['rich-text.mjs','text/javascript'], '/prosemirror.bundle.mjs':['prosemirror.bundle.mjs','text/javascript']};
+files['/annotations.mjs']=['annotations.mjs','text/javascript'];
 for(const [,name,license] of fontAssets){files[`/fonts/${name}`]=[`fonts/${name}`,'font/woff2'];files[`/fonts/${license}`]=[`fonts/${license}`,'text/plain'];}
 const allowedHost=/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const json=async (req,limit=pageBodyLimit)=>{
@@ -113,13 +115,12 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
           if(!selected&&ids.length>120)throw httpError(413,'此演示超过 120 页。');
           if(!Array.isArray(models)||!models.length||(!selected&&models.length!==ids.length))throw httpError(400,'导出页数不匹配。');
           if(models.length>120)throw httpError(413,'每次最多导出 120 页。');
-          const positions=new Map(ids.map((id,i)=>[id,i]));
-          let previous=-1;
+          const seen=new Set();
           try {
             models.forEach((model,i)=>{
-              const id=selected?model?.id:ids[i], position=positions.get(id);
-              if(position===undefined||position<=previous)throw new Error('导出页须存在且按大纲顺序排列，每页只允许出现一次。');
-              validate(model,id);previous=position;
+              const id=selected?model?.id:ids[i];
+              if(!current.pages.has(id)||seen.has(id))throw new Error('导出页须存在，每页只允许出现一次。');
+              validate(model,id);seen.add(id);
             });
           }catch(e){throw httpError(400,e.message);}
           if(!pdf){
@@ -157,6 +158,14 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         return send(200,result);
       }
       if (method==='GET' && path.startsWith('/api/requests/')) return send(200,await workspace.getTask(path.slice(14)));
+      const annotations=path.match(/^\/api\/pages\/([a-z][a-z0-9-]{0,59})\/annotations$/);
+      if(annotations&&['GET','POST'].includes(method)){
+        const [,id]=annotations;
+        if(method==='GET')return send(200,await readCurrent(ws=>pageAnnotations(ws,id)));
+        const body=await json(req,16_384);
+        const result=await enqueue(()=>readCurrent(ws=>pageAnnotations(ws,id,body)));
+        return send(body.op==='add'?201:200,result);
+      }
       const m=path.match(/^\/api\/pages\/([a-z][a-z0-9-]{0,59})(\/requests)?$/);
       if (m) {
         const [,id,requests]=m;

@@ -102,6 +102,41 @@ async function drag(page,from,to){
   await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(...to,{steps:8});
 }
 
+regression('page-and-object-annotations-stay-separate-from-drafts',async({root,open})=>{
+  const page=await open(), edge=el(page,'slide').locator('.object[data-edit-id="edge"]');
+  const panel=el(page,'annotations-panel'), body=el(page,'annotation-body'), target=el(page,'annotation-target');
+  const list=el(page,'annotation-threads'), toggle=el(page,'toggle-annotations');
+  const comment='请和上页术语保持一致。', reply='已核对。', literal='<b>整页批注</b>';
+  await edge.click();await toggle.click();
+  assert.equal(await target.inputValue(),'edge');
+  await body.fill(comment);await el(page,'annotation-submit').click();
+  await list.getByText(comment,{exact:true}).waitFor();
+  await list.getByRole('button',{name:'定位对象：贴边对象',exact:true}).click();
+  assert.equal(await layer(page,'edge').getAttribute('aria-pressed'),'true');
+  await list.getByRole('button',{name:'回复',exact:true}).click();
+  await body.fill(reply);await el(page,'annotation-submit').click();
+  await list.getByText(reply,{exact:true}).waitFor();
+  await list.getByRole('button',{name:'标记为已解决'}).click();
+  await list.getByText(comment,{exact:true}).waitFor({state:'hidden'});
+  await el(page,'annotation-filter').selectOption('all');
+  await list.getByText(comment,{exact:true}).waitFor();
+  await list.getByRole('button',{name:'重新打开'}).click();
+  await list.getByRole('button',{name:'标记为已解决'}).waitFor();
+  await target.selectOption('');await body.fill(literal);await el(page,'annotation-submit').click();
+  await list.getByText(literal,{exact:true}).waitFor();
+  assert.equal(await draft(page,first),undefined);
+  assert.equal(await saved(root,first),renderHTML(source));
+  if(process.env.STUDIO_ANNOTATION_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_ANNOTATION_SCREENSHOT});
+  await go(page,second);await list.getByText(comment,{exact:true}).waitFor({state:'hidden'});
+  await go(page,first);await list.getByText(comment,{exact:true}).waitFor();
+  await page.reload();await toggle.click();await list.getByText(reply,{exact:true}).waitFor();
+  await edge.click();await el(page,'delete').click();
+  await list.getByText('原对象不存在',{exact:true}).waitFor();
+  assert.equal(await list.getByText(comment,{exact:true}).isVisible(),true);
+  await toggle.click();assert.equal(await panel.isVisible(),false);
+  assert.equal(await el(page,'properties').isVisible(),true);
+});
+
 regression('copy-and-paste',async({root,open})=>{
   const page=await open();
   await layer(page,'edge').click();await el(page,'duplicate').click();
@@ -205,7 +240,7 @@ regression('canvas-context-menu-selection-and-keyboard',async({root,open})=>{
   assert.equal(await menu.isVisible(),false);
 
   await go(page,first);
-  await object('edge').click();
+  await object('edge').dblclick();
   const editor=slide.locator('.inline-editor');
   await editor.waitFor();
   assert.equal(await editor.evaluate(node=>node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))),true);
@@ -339,6 +374,14 @@ regression('crop-picture-and-copy-visible-pixels-via-system-clipboard',async({ro
   assert.equal(editorProjection[0],-editorProjection[1]);
   assert.equal(editorProjection[1]*2,editorProjection[3]);
   assert.ok(Math.abs(editorProjection[1]/editorProjection[2]-.75)<.02);
+  await el(page,'picture-size-mode').selectOption('stretch');
+  const stretchedProjection=await projection('slide');
+  assert.deepEqual(stretchedProjection,[-120,120,80,240]);
+  assert.deepEqual((await draft(page,second)).objects[0].crop,cropped.crop);
+  await el(page,'present').click();assert.deepEqual(await projection('present-slide'),stretchedProjection);
+  await el(page,'close-present').click();
+  await el(page,'undo').click();
+  assert.deepEqual(await projection('slide'),editorProjection);
   await el(page,'present').click();assert.deepEqual(await projection('present-slide'),editorProjection);
   await el(page,'close-present').click();
   await el(page,'copy-image').click();
@@ -365,6 +408,72 @@ regression('crop-picture-and-copy-visible-pixels-via-system-clipboard',async({ro
   const inserted=(await draft(page,first)).objects.at(-1);
   assert.deepEqual([inserted.w,inserted.h,inserted.crop],[60,80,undefined]);
 });
+
+regression('picture-proportional-and-free-resize',async({root,open})=>{
+  const page=await open();
+  const picture={...source.objects[0],id:'sized-picture',x:900,y:450,w:160,h:100};
+  const id='p03-picture-size', file=join(root,'sections','02-export','pages',`${id}.html`);
+  await go(page,id);await layer(page,picture.id).click();
+  const mode=el(page,'picture-size-mode'), slide=el(page,'slide');
+  const dimensions=()=>draft(page,id).then(m=>{
+    const {x,y,w,h}=m.objects[0];return [x,y,w,h];
+  });
+  const property=key=>page.locator(`#object-geometry [data-prop="${key}"]`);
+  const set=async(key,value)=>{await property(key).fill(String(value));await property(key).press('Tab');};
+  const resize=async(dx,dy)=>{
+    const bounds=await slide.boundingBox(), handle=await slide.locator('.resize').boundingBox();
+    const start=[handle.x+handle.width/2,handle.y+handle.height/2];
+    await drag(page,start,[start[0]+dx*bounds.width/1280,start[1]+dy*bounds.height/720]);
+    await page.mouse.up();
+  };
+  const projected=container=>container.locator(`[data-edit-id="${picture.id}"] img`).evaluate(img=>({
+    fit:getComputedStyle(img).objectFit,w:img.offsetWidth,h:img.offsetHeight,
+    frameW:img.parentElement.offsetWidth,frameH:img.parentElement.offsetHeight,
+  }));
+  assert.equal(await mode.inputValue(),'proportional');
+  assert.equal((await projected(slide)).fit,'contain');
+  await el(page,'object-geometry').locator('summary').click();
+  await set('w',240);assert.deepEqual(await dimensions(),[900,450,240,150]);
+  assert.equal(await property('h').inputValue(),'150');
+  await set('h',999);assert.deepEqual(await dimensions(),[900,450,380,238]);
+  await el(page,'undo').click();assert.deepEqual(await dimensions(),[900,450,240,150]);
+  await resize(48,30);assert.deepEqual(await dimensions(),[900,450,288,180]);
+  await slide.locator('.resize').press('ArrowRight');
+  assert.deepEqual(await dimensions(),[900,450,289,181]);
+  for(let i=0;i<3;i++)await slide.locator('.resize').press('ArrowRight');
+  assert.deepEqual(await dimensions(),[900,450,292,183]);
+  await el(page,'undo').click();
+  assert.deepEqual(await dimensions(),[900,450,288,180]);
+  await slide.locator('.resize').press('ArrowRight');
+
+  await mode.selectOption('stretch');
+  assert.deepEqual(await dimensions(),[900,450,289,181]);
+  assert.equal((await projected(slide)).fit,'fill');
+  await set('h',100);assert.deepEqual(await dimensions(),[900,450,289,100]);
+  await resize(31,0);assert.deepEqual(await dimensions(),[900,450,320,100]);
+  await el(page,'undo').click();assert.deepEqual(await dimensions(),[900,450,289,100]);
+  await el(page,'redo').click();assert.deepEqual(await dimensions(),[900,450,320,100]);
+  await mode.selectOption('proportional');
+  assert.deepEqual(await dimensions(),[900,450,320,100]);
+  assert.equal((await draft(page,id)).objects[0].imageFit,undefined);
+  await el(page,'undo').click();assert.equal(await mode.inputValue(),'stretch');
+
+  if(process.env.STUDIO_PICTURE_PREVIEW){
+    await page.screenshot({path:join(process.env.STUDIO_PICTURE_PREVIEW,'picture-stretch.png')});
+  }
+  await review(page);await approve(page,200,id);await waitStatus(page,'与源文件一致');
+  assert.equal(readHTML(await readFile(file,'utf8'),id).objects[0].imageFit,'stretch');
+  await page.reload();await go(page,id);
+  const canvas=await projected(slide);
+  assert.equal(canvas.fit,'fill');
+  await el(page,'present').click();assert.deepEqual(await projected(el(page,'present-slide')),canvas);
+  await el(page,'close-present').click();
+  await el(page,'export').click();
+  const download=page.waitForEvent('download');await el(page,'choose-export-download').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.match(html,/object-fit:fill/);
+},{extraSection:[{...target,id:'p03-picture-size',title:'图片缩放',format:'wide',
+  objects:[{...source.objects[0],id:'sized-picture',x:900,y:450,w:160,h:100}]}]});
 
 regression('marquee',async({open})=>{
   const page=await open(), slide=el(page,'slide'), stage=el(page,'stage');
@@ -780,10 +889,14 @@ regression('text-editors-grow-and-scroll-without-resizing-objects',async({open})
   assert.ok(long.height>medium.height&&long.scroll>long.client);
   await field.fill('贴边对象');
   assert.equal((await dimensions(field)).height,short.height);
+  await el(page,'fill-properties').locator('summary').click();
+  await el(page,'swatch-fill').fill('#dcebf8');
+  await el(page,'zoom-out').click();
 
   const slide=el(page,'slide'), object=slide.locator('[data-edit-id="edge"].object');
-  await object.click();
+  await object.dblclick();
   const inline=slide.locator('.inline-editor');
+  assert.equal(await inline.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(220, 235, 248)');
   const initial=await dimensions(inline);
   await pasteEditorText(inline,paragraph);
   assert.ok((await dimensions(inline)).height>initial.height);
@@ -792,8 +905,9 @@ regression('text-editors-grow-and-scroll-without-resizing-objects',async({open})
   const pasted=`${paragraph}\n`.repeat(12);
   await pasteEditorText(inline,pasted);
   const overflow=await dimensions(inline);
-  assert.equal(overflow.height,360);
+  assert.equal(overflow.height,720);
   assert.ok(overflow.scroll>overflow.client);
+  assert.ok(await inline.evaluate(node=>node.scrollTop>0),'long paste keeps the caret in view');
   if(process.env.STUDIO_TEXT_EDITOR_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_TEXT_EDITOR_SCREENSHOT});
   await inline.press('Escape');
   await inline.waitFor({state:'detached'});
@@ -803,7 +917,7 @@ regression('text-editors-grow-and-scroll-without-resizing-objects',async({open})
   assert.equal(await field.inputValue(),savedObject.text);
 });
 
-regression('click-on-canvas-text-places-caret-without-intercepting-drag-or-multi-select',async({open})=>{
+regression('double-click-on-canvas-text-places-caret-without-intercepting-drag-or-multi-select',async({open})=>{
   const page=await open();
   await el(page,'add-text').click();
   const field=el(page,'object-text');
@@ -819,6 +933,14 @@ regression('click-on-canvas-text-places-caret-without-intercepting-drag-or-multi
     return [rect.left,rect.top+rect.height/2];
   });
   await page.mouse.click(x,y);
+  assert.equal(await selected(page).count(),1);
+  assert.equal(await inline.count(),0);
+  const styleKeys=['backgroundColor','fontFamily','fontSize','lineHeight','textAlign','color','padding','borderRadius'];
+  const computed=(locator)=>locator.evaluate((node,keys)=>keys.map(key=>getComputedStyle(node)[key]),styleKeys);
+  const originalStyle=await computed(object);
+  await page.mouse.dblclick(x,y);
+  assert.deepEqual(await computed(inline),originalStyle);
+  assert.equal(await object.isVisible(),false);
   assert.equal(await inline.evaluate(node=>{
     const selection=getSelection(), range=document.createRange();
     if(!selection.isCollapsed||!node.contains(selection.anchorNode))return -1;
@@ -832,6 +954,7 @@ regression('click-on-canvas-text-places-caret-without-intercepting-drag-or-multi
   await inline.press('Escape');
   assert.equal(await inline.count(),0);
   assert.equal(await slide.evaluate(node=>node===document.activeElement),true);
+  assert.equal(await object.isVisible(),true);
   const bounds=await object.boundingBox();
   const point=[bounds.x+bounds.width/2,bounds.y+bounds.height/2];
   await drag(page,point,[point[0]+42,point[1]+24]);await page.mouse.up();
@@ -840,6 +963,13 @@ regression('click-on-canvas-text-places-caret-without-intercepting-drag-or-multi
   await slide.locator('[data-edit-id="edge"].object').click({modifiers:['Shift']});
   assert.equal(await selected(page).count(),2);
   assert.equal(await inline.count(),0);
+  await object.dblclick({modifiers:['Shift']});
+  assert.equal(await selected(page).count(),2);
+  assert.equal(await inline.count(),0);
+  await object.click();
+  await slide.press('F2');
+  assert.equal(await inline.isVisible(),true);
+  await inline.press('Escape');
 });
 
 regression('rich canvas editing preserves selection marks through writeback and reload',async({root,open})=>{
@@ -848,7 +978,7 @@ regression('rich canvas editing preserves selection marks through writeback and 
   await el(page,'object-text').fill('甲重点乙');
   const object=el(page,'slide').locator('.object[data-edit-id^=text-]');
   const editor=el(page,'slide').locator('.ProseMirror');
-  await object.click();
+  await object.dblclick();
   await editor.evaluate(node=>getSelection().setBaseAndExtent(node.firstChild,1,node.firstChild,3));
   await el(page,'text-color-hint').getByText('作用范围：选中的文字',{exact:true}).waitFor();
   await editor.press('ControlOrMeta+b');
@@ -868,7 +998,7 @@ regression('rich canvas editing preserves selection marks through writeback and 
   assert.deepEqual(model.textWeights,[{start:1,end:3,bold:true}]);
   await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
   await page.reload();
-  await object.click();await editor.locator('span').getByText('重点',{exact:true}).waitFor();
+  await object.dblclick();await editor.locator('span').getByText('重点',{exact:true}).waitFor();
   assert.deepEqual(readHTML(await saved(root,first),first).objects.at(-1),model);
 });
 
@@ -879,7 +1009,7 @@ regression('rich canvas Chinese composition, length guard and Studio undo',async
   await field.fill('甲');
   const slide=el(page,'slide'), object=slide.locator('.object[data-edit-id^=text-]');
   const editor=slide.locator('.ProseMirror');
-  await object.click();
+  await object.dblclick();
   await pasteEditorText(editor,'字'.repeat(2001));
   assert.equal(await editor.textContent(),'甲');
   await editor.evaluate(node=>getSelection().collapse(node.firstChild,1));
@@ -1252,6 +1382,72 @@ regression('smart-drag-aligns-images-and-text-at-different-zoom-levels',async({o
 },{extraSection:[snapPage]});
 
 
+
+regression('selective-export-temporary-order',async({root,open})=>{
+  const page=await open(), launch=el(page,'select-export'), range=el(page,'select-export-range');
+  const order=el(page,'select-export-order'), next=el(page,'select-export-next');
+  const initial=[first,second,third.id], reordered=[third.id,first,second];
+  const ids=()=>order.locator('li').evaluateAll(rows=>rows.map(row=>row.dataset.pageId));
+  const rowUp=()=>order.locator(`[data-page-id="${third.id}"]`).getByRole('button',{name:/上移/});
+  const manifestBefore=await readFile(join(root,'deck.manifest.json'),'utf8');
+  await launch.click();await range.fill('1–3');
+  assert.deepEqual(await ids(),initial);
+  await rowUp().click();await page.keyboard.press('Enter');
+  assert.deepEqual(await ids(),reordered);
+  assert.equal(await rowUp().evaluate(node=>document.activeElement===node),true);
+  await el(page,'select-export-reset-order').click();
+  assert.deepEqual(await ids(),initial);
+  await rowUp().click();await rowUp().click();
+  await range.fill('1–4');
+  assert.deepEqual(await ids(),[...reordered,fourth.id]);
+  await range.fill('1–3');
+  assert.deepEqual(await ids(),reordered);
+  if(process.env.STUDIO_EXPORT_PREVIEW){
+    await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'temporary-export-order.png')});
+    await page.setViewportSize({width:390,height:680});
+    const bounds=await el(page,'select-export-dialog').boundingBox();
+    assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=390&&bounds.y+bounds.height<=680);
+    await order.scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'temporary-export-order-narrow.png')});
+    await page.setViewportSize({width:1440,height:900});
+  }
+  await page.keyboard.press('Escape');
+  await launch.click();await range.fill('1–3');
+  assert.deepEqual(await ids(),initial);
+  await rowUp().click();await rowUp().click();
+  await el(page,'select-export-format').selectOption('html');
+  await next.click();
+  const downloaded=page.waitForEvent('download');
+  await el(page,'choose-export-download').click();
+  const html=await readFile(await (await downloaded).path(),'utf8');
+  assert.deepEqual([...html.matchAll(/data-page-id="([^"]+)"/g)].map(match=>match[1]),reordered);
+
+  await launch.click();await range.fill('1–3');
+  assert.deepEqual(await ids(),initial);
+  await rowUp().click();await rowUp().click();
+  if(process.env.STUDIO_REORDERED_PDF){
+    await next.click();
+    const downloaded=page.waitForEvent('download');
+    await el(page,'choose-export-download').click();
+    await (await downloaded).saveAs(process.env.STUDIO_REORDERED_PDF);
+    assert.equal((await readFile(process.env.STUDIO_REORDERED_PDF)).subarray(0,5).toString(),'%PDF-');
+    await launch.click();await range.fill('1–3');
+    await rowUp().click();await rowUp().click();
+  }
+  await page.evaluate(()=>{window.print=()=>{
+    window.printedPages=[...document.querySelectorAll('#print-deck .slide')].map(slide=>slide.dataset.pageId);
+  };});
+  await page.route('**/api/pdf?*',async route=>{
+    assert.deepEqual(route.request().postDataJSON().models.map(model=>model.id),reordered);
+    await route.fulfill({status:501,json:{error:'No renderer'}});
+  });
+  await next.click();await el(page,'choose-export-download').click();
+  await page.waitForFunction(()=>window.printedPages?.length);
+  assert.deepEqual(await page.evaluate(()=>window.printedPages),reordered);
+  assert.equal(await readFile(join(root,'deck.manifest.json'),'utf8'),manifestBefore);
+  assert.equal(await saved(root,first),renderHTML(source));
+  assert.equal(await draft(page,first),undefined);
+},{extraSection:[{...third,objects:[box('pdf-marker',40,40,220,60,{text:'PDF page three'})]},fourth]});
 
 regression('conditional-export',async({root,open})=>{
   const page=await open();

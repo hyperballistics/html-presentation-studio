@@ -25,6 +25,7 @@
   <symbol id="icon-group" viewBox="0 0 24 24"><path d="M4 8.5v-3A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
   <symbol id="icon-ungroup" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="8" height="8" rx="1.5"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.5"/></symbol>
   <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 14 5v2"/><path d="M6.5 7 7.5 20h9l1-13"/><path d="M10.5 11v5M13.5 11v5"/></symbol>
+  <symbol id="icon-annotation" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2zM6 8h11M6 12h8"/></symbol>
 </svg>
 <div id="edit-ui">
 <header class="topbar">
@@ -33,6 +34,7 @@
     <span id="save-status" class="save-status" role="status">连接中…</span>
     <div class="delivery-actions" role="group" aria-label="审阅与导出">
       <button type="button" id="sop-open" aria-haspopup="dialog" hidden>任务与审阅</button>
+      <button type="button" id="toggle-annotations" aria-controls="annotations-panel" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#icon-annotation"/></svg>批注</button>
       <button type="button" id="present"><svg class="ui-icon" aria-hidden="true"><use href="#icon-play"/></svg>播放</button>
       <button type="button" id="export" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 HTML</button>
       <button type="button" id="edit-export-pdf" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 PDF</button>
@@ -128,9 +130,10 @@
     <div class="panel-splitter" id="resize-right" role="separator" aria-label="属性宽度" aria-orientation="vertical" aria-controls="right-panel" tabindex="0"></div>
     <details class="notes"><summary>讲者备注</summary><label class="sr" for="notes">讲者备注</label><textarea id="notes" maxlength="4000" rows="2"></textarea></details>
   </section>
-  <aside id="right-panel" class="right-panel" aria-label="属性">
-    <div class="panel-title sidebar-header"><h2>属性</h2><button type="button" class="fold" id="toggle-right" aria-controls="properties" aria-expanded="true" aria-label="收起属性" title="收起属性"><span aria-hidden="true"></span></button></div>
-    <div id="properties" class="panel-body">
+  <aside id="right-panel" class="right-panel" aria-labelledby="right-panel-title">
+    <div class="panel-title sidebar-header"><h2 id="right-panel-title">属性</h2><button type="button" class="fold" id="toggle-right" aria-controls="right-content" aria-expanded="true" aria-label="收起属性" title="收起属性"><span aria-hidden="true"></span></button></div>
+    <div id="right-content" class="panel-body">
+    <div id="properties">
       <div class="object-header"><span class="object-symbol" id="object-type" aria-hidden="true">T</span><div><h2 id="object-name">页面</h2><code id="object-id"></code></div></div>
       <details class="property-group" id="page-fields" open>
         <summary>页面背景</summary>
@@ -165,9 +168,18 @@
       <span id="mixed-style" class="chip" hidden>部分样式值不同</span>
       <details class="property-group" id="picture-properties" open hidden>
         <summary>图片</summary>
-        <div class="property-fields pairs">
-          <button type="button" id="crop-image" aria-haspopup="dialog">裁剪</button>
-          <button type="button" id="copy-image">复制图片</button>
+        <div class="property-fields">
+          <label class="field">缩放模式
+            <select id="picture-size-mode" aria-describedby="picture-size-help">
+              <option value="proportional">等比缩放</option>
+              <option value="stretch">自由拉伸</option>
+            </select>
+          </label>
+          <p class="muted" id="picture-size-help">用于拖拽右下角和修改宽高；不改变裁剪范围。</p>
+          <div class="pairs">
+            <button type="button" id="crop-image" aria-haspopup="dialog">裁剪</button>
+            <button type="button" id="copy-image">复制图片</button>
+          </div>
         </div>
       </details>
       <fieldset id="object-fields" hidden><legend class="sr">对象属性</legend>
@@ -208,6 +220,28 @@
         <fieldset id="page-animation-fields" class="property-fields"><legend class="sr">切换动画</legend><label class="sr" for="page-effect">页面切换效果</label><select id="page-effect"><option value="">无</option><option value="fade">淡入</option><option value="slide">滑入</option><option value="zoom">缩放进入</option></select></fieldset>
         <fieldset id="object-animation-fields" class="property-fields" hidden><legend class="sr">点击动画</legend><label class="sr" for="object-effect">所选对象点击效果</label><select id="object-effect"><option value="">无</option><option value="appear">直接出现</option><option value="fade">淡入</option><option value="rise">上浮进入</option><option value="zoom">缩放进入</option><option value="mixed" disabled>多个步骤或效果</option></select><span id="reveal-order" class="chip" hidden></span></fieldset>
       </details>
+    </div>
+    <section id="annotations-panel" aria-labelledby="right-panel-title" tabindex="-1" hidden>
+      <p id="annotation-page" class="muted"></p>
+      <form id="annotation-form" method="post" aria-labelledby="annotation-compose-title">
+        <h3 id="annotation-compose-title">添加批注</h3>
+        <label class="field" id="annotation-target-field" for="annotation-target">批注位置
+          <select id="annotation-target" name="target"><option value="">整页</option></select>
+        </label>
+        <label class="field" for="annotation-body"><span id="annotation-body-label">批注正文</span>
+          <textarea id="annotation-body" name="body" rows="3" maxlength="2000" required></textarea>
+        </label>
+        <div class="annotation-actions">
+          <button type="submit" class="primary" id="annotation-submit">添加批注</button>
+          <button type="button" id="annotation-cancel-reply" hidden>取消回复</button>
+        </div>
+      </form>
+      <p id="annotation-status" role="status"></p>
+      <button type="button" id="annotation-retry" hidden>重新加载批注</button>
+      <label class="field" for="annotation-filter">显示批注<select id="annotation-filter"><option value="open">未解决</option><option value="all">全部</option><option value="resolved">已解决</option></select></label>
+      <p id="annotation-empty" class="muted" hidden></p>
+      <ol id="annotation-threads" aria-label="当前页批注"></ol>
+    </section>
     </div>
   </aside>
 </main>
@@ -323,6 +357,14 @@
       <button type="button" id="select-export-clear">清空选择</button>
     </div>
     <div id="select-export-pages" role="group" aria-label="按分节和页面选择"></div>
+    <section id="select-export-order-panel" aria-labelledby="select-export-order-title" hidden>
+      <div class="export-order-heading">
+        <h3 id="select-export-order-title">导出顺序</h3>
+        <button type="button" id="select-export-reset-order">恢复大纲顺序</button>
+      </div>
+      <p class="muted">只影响本次导出，不改变原大纲。</p>
+      <ol id="select-export-order" aria-labelledby="select-export-order-title" role="list"></ol>
+    </section>
     <div class="export-scope-result" role="status">
       <p id="select-export-summary"></p>
       <p id="select-export-numbers" hidden></p>

@@ -1,6 +1,7 @@
 import {mountRichText,editorTextFields,richTextSelection,syncRichText} from './rich-text.mjs';
-import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,rasterImageCSS,cropBoxCSS,rasterCropStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
-import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove} from './selection.mjs';
+import {createAnnotations} from './annotations.mjs';
+import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
+import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove,resizePicture} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
 const objectLimitMessage=`一页最多 ${pageObjectLimit} 个对象。`;
@@ -153,13 +154,12 @@ function objectNode(o,edit,objects,size,links) {
   const node=make('div','object'+(edit?' editable':''));
   if(o.image){
     const img=make('img');Object.assign(img,{src:o.image,alt:o.text,draggable:false});
-    if(o.crop){
-      const styles=rasterCropStyles(o.crop), box=make('div'), frame=make('div');
-      box.style.cssText=cropBoxCSS;frame.style.cssText=styles.frame;img.style.cssText=styles.image;
+    const styles=rasterPictureStyles(o);img.style.cssText=styles.image;
+    if(styles.frame){
+      const box=make('div'), frame=make('div');
+      box.style.cssText=cropBoxCSS;frame.style.cssText=styles.frame;
       frame.append(img);box.append(frame);node.append(box);
-    }else{
-      img.style.cssText=rasterImageCSS;node.append(img);
-    }
+    }else node.append(img);
   }else{
     let content=node;
     if(links&&o.href){
@@ -281,6 +281,8 @@ function arrowHandles(slide,o) {
     positionBend(handle,arrowRoute(o,model.objects).bend);slide.append(handle);
   }
 }
+// Repeated keys must not use the previous rounded result as the aspect ratio.
+let pictureKeyResize;
 function drawSelection(slide){
   slide.querySelectorAll('.selection,.selection-item,.arrow-handle').forEach(el=>el.remove());
   for(const node of slide.querySelectorAll('svg[data-edit-id]'))node.toggleAttribute('data-selected',selection.has(node.dataset.editId));
@@ -292,7 +294,7 @@ function drawSelection(slide){
   }
   const selectionBox=make('div',`selection${multiple?' multi':''}`);box(selectionBox,bounds);
   const handle=make('button','resize'); handle.type='button';
-  handle.title=multiple?'等比缩放选区（方向键）':'调整尺寸（方向键）';
+  handle.title=multiple?'等比缩放选区（方向键）':o?.image?(o.imageFit==='stretch'?'自由拉伸图片（方向键）':'等比缩放图片（方向键）'):'调整尺寸（方向键）';
   handle.setAttribute('aria-label',`${handle.title}，使用方向键`);
   handle.addEventListener('keydown',e=>{
     const d=deltas[e.key];if(!d||busy||pointer)return;e.preventDefault();
@@ -300,6 +302,11 @@ function drawSelection(slide){
     if(multiple){
       const delta=d[0]||d[1], dimension=d[0]?bounds.w:bounds.h;
       if(dimension)transform({ratio:(dimension+delta*step)/dimension},'resize-selection');
+    }else if(o.image){
+      const dimensions=d[0]?{w:o.w+d[0]*step}:{h:o.h+d[1]*step};
+      const reference=pictureKeyResize?.object===o?pictureKeyResize.reference:o;
+      update(resizePicture(o,dimensions,canvasSize(),reference),'resize-key');
+      pictureKeyResize={object:active(),reference};
     }else update({w:o.w+d[0]*step,h:o.h+d[1]*step},'resize-key');
     $('slide').querySelector('.resize')?.focus();
   });
@@ -636,6 +643,7 @@ function inspector(skip) {
   $('object-fields').hidden=!allBoxes;$('page-fields').hidden=!!items.length;$('arrow-fields').hidden=!allArrows;
   $('selection-fields').hidden=!multiple;$('object-geometry').hidden=multiple;$('object-text').hidden=multiple;$('object-href-row').hidden=multiple||o?.type!=='text';
   $('picture-properties').hidden=previewSource||!o?.image;
+  $('picture-size-mode').value=o?.imageFit??'proportional';
   $('text-properties').hidden=multiple&&includesImage;
   $('text-typography').hidden=includesImage;
   $('object-color-field').hidden=includesImage;
@@ -798,7 +806,7 @@ function endFields(o) {
 function canvasHint() {
   $('slide').classList.toggle('sampling',!!sampling);
 }
-function render(skip) {closeCanvasMenu();canvas();resizeScene();renderFormat();layers();inspector(skip);refreshThumb();}
+function render(skip) {closeCanvasMenu();canvas();resizeScene();renderFormat();layers();inspector(skip);refreshThumb();annotations.update();}
 function renderPageVersion() {
   const page=visiblePage();
   $('page-title').textContent=page.title;
@@ -847,7 +855,10 @@ on('page-orientation','change',()=>updateFormat(`${canvasSize().id}${orientation
 function select(ids=[],draw=true){
   const next=selectGroups(model,ids);
   if(next.size!==selection.size||[...next].some(id=>!selection.has(id))){group='';sampling=null;selection=next;}
-  if(draw){drawSelection($('slide'));layers();inspector();}
+  if(draw){
+    const slide=$('slide');slide.querySelector('.annotation-located')?.classList.remove('annotation-located');
+    drawSelection(slide);layers();inspector();annotations.update(true);
+  }
 }
 function selectObject(id,toggle=false,draw=true){
   if(busy||pointer)return;
@@ -1296,6 +1307,13 @@ for(const b of toggles)b.onclick=()=>{
   if(b.dataset.toggle==='bold'&&active()?.type==='text'){toggleTextBold(true);return;}
   update({[b.dataset.toggle]:b.getAttribute('aria-pressed')!=='true'});
 };
+on('picture-size-mode','change',e=>{
+  const o=active();
+  if(!o?.image||!objectEditingAvailable()){inspector();return;}
+  const next={...o};
+  if(e.target.value==='stretch')next.imageFit='stretch';else delete next.imageFit;
+  commit({...model,objects:model.objects.map(item=>item===o?next:item)});
+});
 for(const input of props){
   const key=input.dataset.prop, number=input.type==='number'||key==='line';
   const change=()=>{
@@ -1312,6 +1330,12 @@ for(const input of props){
     if(number&&(input.value===''||!Number.isFinite(Number(input.value))))return;
     const value=number?Number(input.value):input.value;
     if(key==='text'&&active()?.image&&!value.trim())return;
+    const o=active();
+    if(o?.image&&(key==='w'||key==='h')){
+      update(resizePicture(o,{[key]:value},canvasSize()),key);
+      inspector();
+      return;
+    }
     if(value!==''||key==='text')update({[key]:value},key,input);
   };
   input.addEventListener(input.type==='number'||key==='href'||key==='connectorStyle'?'change':'input',change);
@@ -1388,12 +1412,45 @@ function setPanel(side,open,persistPreference=true) {
   if(!open&&panel.contains(document.activeElement))b.focus();
   if(side==='left'&&!open){finishLayerDrag(false);clearPageDrag();}
   panel.hidden=!open;$('workspace').classList.toggle(`${side}-closed`,!open);
-  b.setAttribute('aria-expanded',String(open));b.title=(open?'收起':'展开')+(side==='left'?'大纲':'属性');b.setAttribute('aria-label',b.title);
+  b.setAttribute('aria-expanded',String(open));b.title=(open?'收起':'展开')+(side==='left'?'大纲':$('right-panel-title').textContent);b.setAttribute('aria-label',b.title);
+  if(side==='right')$('toggle-annotations').setAttribute('aria-expanded',String(open&&!$('annotations-panel').hidden));
   if(persistPreference)try{localStorage.setItem(panelKey(side),open?'open':'closed');}catch{}
   layoutPanels();
   if(side==='left'&&open)revealCurrentPage();
 }
 for(const side of ['left','right'])action(`toggle-${side}`,()=>setPanel(side,$(`toggle-${side}`).getAttribute('aria-expanded')==='false'));
+const annotations=createAnnotations({
+  api,
+  context(includeBasis=false){
+    const page=visiblePage(), selected=previewSource?'':active()?.id??'';
+    if(!includeBasis)return {page,selected};
+    const isDraft=!previewSource&&dirty();
+    return {page,selected,basis:{view:isDraft?'draft':'source',sourceRevision:isDraft?draftBase:source.revision}};
+  },
+  locate(id){
+    const slide=$('slide');
+    const target=slide.querySelector(`[data-edit-id="${CSS.escape(id)}"]`);
+    if(!target)return;
+    if(!previewSource)select([id]);
+    slide.querySelector('.annotation-located')?.classList.remove('annotation-located');
+    target.classList.add('annotation-located');
+    (target.querySelector('.arrow-shaft')??target).scrollIntoView({block:'nearest',inline:'nearest'});
+  },
+});
+action('toggle-annotations',()=>{
+  if(!model||busy)return;
+  const panel=$('annotations-panel');
+  const open=panel.hidden||$('workspace').classList.contains('right-closed');
+  $('right-panel-title').textContent=open?'批注':'属性';
+  panel.hidden=!open;$('properties').hidden=open;
+  setPanel('right',true,false);
+  if(open){
+    annotations.update(true);
+    annotations.reload();
+    panel.scrollIntoView({block:'nearest'});
+    panel.focus({preventScroll:true});
+  }else $('slide').querySelector('.annotation-located')?.classList.remove('annotation-located');
+});
 function restoreOutlineSections() {
   for(const section of ['page-group','layer-group']) {
     const group=$(section), key=panelKey(section);
@@ -1561,7 +1618,10 @@ on('slide','pointermove',e=>{
     const elbow=clamp(o.elbow+100*(p.bend.axis==='x'?dx:dy)/p.bend.span,1,99);
     p.objects=model.objects.map(item=>item.id===o.id?{...item,elbow}:item);
   }else if(mode==='resize'&&o){
-    p.objects=model.objects.map(item=>item.id===o.id?{...o,w:clamp(o.w+dx,24,width-o.x),h:clamp(o.h+dy,24,height-o.y)}:item);
+    const w=o.w+dx,h=o.h+dy;
+    const dimensions=o.image?resizePicture(o,{w,h},{w:width,h:height}):
+      {w:clamp(w,24,width-o.x),h:clamp(h,24,height-o.y)};
+    p.objects=model.objects.map(item=>item.id===o.id?{...o,...dimensions}:item);
   }else{
     const diagonal=rect.w**2+rect.h**2;
     const change={ratio:diagonal?1+(dx*rect.w+dy*rect.h)/diagonal:1};
@@ -1635,11 +1695,12 @@ function textOffsetAtPoint(node,{clientX,clientY}) {
 }
 function endInline(draw=true) {
   if(!inline)return;
-  const {view}=inline;
+  const {view,original}=inline;
   const editor=view.dom;
   inline=null;
   view.destroy();
   editor.remove();
+  original.classList.remove('editing-text');
   group='';
   if(draw)render();
 }
@@ -1647,9 +1708,13 @@ const canvasTextControls='#text-color-range, [data-toggle="bold"], #swatch-color
 document.addEventListener('focusin',e=>{
   if(inline&&!inline.view.dom.contains(e.target)&&!e.target.closest(canvasTextControls))endInline();
 });
+const isCanvasText=o=>o&&o.type!=='arrow'&&!o.image&&(o.type==='text'||o.text);
 function editInline(offset) {
   const object=active();
-  if(!object||object.type==='arrow'||object.image||inline||busy||sampling)return;
+  if(!objectEditingAvailable()||!isCanvasText(object))return;
+  const slide=$('slide');
+  const original=slide.querySelector(`.object[data-edit-id="${CSS.escape(object.id)}"]`);
+  if(!original)return;
   const editor=make('div','inline-editor');
   editor.setAttribute('role','textbox');
   editor.setAttribute('aria-multiline','true');
@@ -1663,11 +1728,11 @@ function editInline(offset) {
     editor.style.top='auto';
     editor.style.bottom=`${pageHeight-roomAbove}px`;
   }
-  const maxHeight=Math.min(growUp?roomAbove:roomBelow,Math.max(object.h,Math.floor(pageHeight/2)));
   editor.style.minHeight=height;
-  editor.style.maxHeight=`${maxHeight}px`;
-  $('slide').append(editor);
-  const view=mountRichText(editor,object,offset,{
+  editor.style.maxHeight=`${growUp?roomAbove:roomBelow}px`;
+  original.classList.add('editing-text');
+  slide.append(editor);
+  const view=mountRichText(editor,object,offset??object.text.length,{
     change(doc){
       const current=active();
       if(current?.id!==object.id||previewSource||busy)return;
@@ -1696,20 +1761,30 @@ function editInline(offset) {
     },
     limit:()=>announce('一个对象的文字最多 2000 字符。'),
   });
-  inline={view,id:object.id};
+  inline={view,id:object.id,original};
   view.focus();syncTextRangeControls();
 }
+let lastTextClick, doubleTextClick;
+const canvasObjectAt=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-edit-id]');
 on('slide','pointerup',e=>{
   const p=pointer;
   const clicked=p?.id===e.pointerId&&p.mode==='move'&&p.hit&&!p.started&&
-    Math.hypot(e.clientX-p.cx,e.clientY-p.cy)<3&&!modifier(e);
+    Math.hypot(e.clientX-p.cx,e.clientY-p.cy)<3&&!modifier(e)&&!e.altKey;
   if(p?.id===e.pointerId&&p.mode==='move'&&p.started)previewMove(p,e);
   finishPointer(e,true);
-  if(!clicked)return;
   const o=active();
-  if(o?.id!==p.hit||o.image||o.type==='arrow'||(o.type!=='text'&&!o.text))return;
-  const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-edit-id]');
-  if(node?.dataset.editId===o.id)editInline(textOffsetAtPoint(node,e));
+  const node=clicked&&isCanvasText(o)&&o.id===p.hit?canvasObjectAt(e):null;
+  const hit=node?.dataset.editId===o?.id?node:null;
+  // Pointer capture retargets clicks to the slide; pair only stationary releases on the same object.
+  doubleTextClick=hit&&hit===lastTextClick?hit:null;
+  lastTextClick=hit;
+});
+on('slide','dblclick',e=>{
+  const node=doubleTextClick;
+  doubleTextClick=lastTextClick=null;
+  if(!node||e.button!==0||modifier(e)||e.altKey||node!==canvasObjectAt(e)||node.dataset.editId!==active()?.id)return;
+  e.preventDefault();
+  editInline(textOffsetAtPoint(node,e));
 });
 const textControl=el=>el instanceof Element&&(el.isContentEditable||el.matches('input,textarea,select'));
 const objectFocus=el=>el===document.body||$('slide').contains(el)||layerList.contains(el)||$('ribbon').contains(el);
@@ -1822,6 +1897,10 @@ canvasMenu.addEventListener('keydown',e=>{
 });
 on('slide','contextmenu',e=>openCanvasMenu(e));
 on('slide','keydown',e=>{
+  if(e.key==='F2'&&!modifier(e)&&!e.altKey&&e.target===e.currentTarget&&objectEditingAvailable()&&isCanvasText(active())){
+    e.preventDefault();
+    editInline();
+  }
   if(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey))openCanvasMenu(e,true);
 });
 document.addEventListener('focusin',e=>{
@@ -1980,6 +2059,9 @@ function chooseExportScope(){
   const range=$('select-export-range'), format=$('select-export-format');
   const summary=$('select-export-summary'), next=$('select-export-next');
   const numbers=$('select-export-numbers'), draftNotice=$('select-export-drafts');
+  const orderList=$('select-export-order'), orderPanel=$('select-export-order-panel');
+  const resetOrder=$('select-export-reset-order'), orderRows=new Map();
+  let order=null;
   const pages=pageList, manifestRevision=catalog.manifest_revision;
   const checks=new Map(), groups=[], ordinals=new Map();
   // Keep the reviewed draft snapshots through the destination chooser, even if another tab edits them.
@@ -2011,6 +2093,51 @@ function chooseExportScope(){
     sectionCheck.onchange=()=>{for(const input of pageChecks)input.checked=sectionCheck.checked;};
     groups.push({sectionCheck,pageChecks});
   }
+  function movePage(id,offset){
+    const ordered=scope?.pages;
+    if(!ordered)return;
+    const from=ordered.findIndex(page=>page.id===id), to=from+offset;
+    if(from<0||to<0||to>=ordered.length)return;
+    order=ordered.map(page=>page.id);
+    [order[from],order[to]]=[order[to],order[from]];
+    refresh();
+    orderRows.get(id)?.row.scrollIntoView({block:'nearest'});
+  }
+  function renderOrder(selected){
+    orderPanel.hidden=selected.length<2;
+    const selectedIds=new Set(selected.map(page=>page.id));
+    for(const [id,{row}] of orderRows){
+      if(!selectedIds.has(id)){row.remove();orderRows.delete(id);}
+    }
+    selected.forEach(({id,title},i)=>{
+      let entry=orderRows.get(id);
+      if(!entry){
+        const label=`大纲第 ${ordinals.get(id)} 页 · ${snapshots.get(id)?.title??title}`;
+        const row=make('li','export-order-row'), position=make('span','export-order-position');
+        row.dataset.pageId=id;
+        const moveButton=(text,offset)=>{
+          const button=make('button','',text);button.type='button';
+          button.setAttribute('aria-label',`${text}：${label}`);
+          button.onclick=()=>movePage(id,offset);return button;
+        };
+        const up=moveButton('上移',-1), down=moveButton('下移',1), controls=make('div','export-order-controls');
+        controls.append(up,down);row.append(position,make('span','export-order-name',label),controls);
+        entry={row,position,up,down};orderRows.set(id,entry);
+      }
+      const {row,position,up,down}=entry, before=orderList.children[i]??null;
+      position.textContent=`${i+1}.`;
+      up.setAttribute('aria-disabled',String(i===0));
+      down.setAttribute('aria-disabled',String(i===selected.length-1));
+      if(before!==row){
+        if(row.parentNode===orderList&&typeof orderList.moveBefore==='function')orderList.moveBefore(row,before);
+        else {
+          const focused=row.contains(document.activeElement)?document.activeElement:null;
+          orderList.insertBefore(row,before);focused?.focus({preventScroll:true});
+        }
+      }
+    });
+    resetOrder.setAttribute('aria-disabled',String(!order||!selected.length));
+  }
   function refresh(){
     for(const {sectionCheck,pageChecks} of groups){
       const count=pageChecks.filter(input=>input.checked).length;
@@ -2024,28 +2151,40 @@ function chooseExportScope(){
     try{addPageRanges(ids,range.value,pages);}
     catch(e){message=e.message;invalid=rangeInvalid=true;}
     if(!invalid){
-      const selected=pages.filter(p=>ids.has(p.id));
+      let selected=pages.filter(p=>ids.has(p.id));
       if(selected.length>120){invalid=true;message='每次最多导出 120 页，请缩小范围。';}
-      else if(!selected.length)message='请选择至少一页。';
+      else if(!selected.length){order=null;message='请选择至少一页。';}
       else {
         const kind=outputFormat==='pdf'?'一个 PDF':'一个离线 HTML';
-        message=`将按大纲顺序导出 ${selected.length} 页，生成${kind}。`;
+        const originalOrder=selected;
+        if(order){
+          const remaining=new Map(selected.map(page=>[page.id,page]));
+          const kept=[];
+          for(const id of order)if(remaining.has(id)){kept.push(remaining.get(id));remaining.delete(id);}
+          selected=[...kept,...remaining.values()];
+          order=selected.map(page=>page.id);
+        }
+        if(!selected.some((page,i)=>page!==originalOrder[i]))order=null;
+        const orderName=order?'临时顺序':'大纲顺序';
+        message=`将按${orderName}导出 ${selected.length} 页，生成${kind}。`;
         scope={format:outputFormat,pages:selected,manifestRevision,snapshots,draftIds};
       }
     }
+    renderOrder(scope?.pages??[]);
     summary.textContent=message;summary.toggleAttribute('data-invalid',invalid);
     numbers.hidden=draftNotice.hidden=!scope;
     const selectedNumbers=scope?.pages.map(({id})=>ordinals.get(id))??[];
-    const draftNumbers=scope?.pages.filter(({id})=>draftIds.has(id)).map(({id})=>ordinals.get(id))??[];
+    const draftNumbers=scope?.pages.filter(({id})=>draftIds.has(id)).map(({id})=>ordinals.get(id)).sort((a,b)=>a-b)??[];
     numbers.textContent=scope?`最终页码：${compactPageNumbers(selectedNumbers)}`:'';
     draftNotice.textContent=!scope?'':draftNumbers.length?`使用浏览器草稿：第 ${compactPageNumbers(draftNumbers)} 页`:'不使用浏览器草稿';
     draftNotice.toggleAttribute('data-has-drafts',draftNumbers.length>0);
     range.setAttribute('aria-invalid',String(rangeInvalid));next.disabled=!scope;
   }
   function selectOnly(id){
-    range.value='';for(const [key,input] of checks)input.checked=key===id;refresh();
+    order=null;range.value='';for(const [key,input] of checks)input.checked=key===id;refresh();
   }
   list.onchange=range.oninput=format.onchange=refresh;
+  resetOrder.onclick=()=>{if(resetOrder.getAttribute('aria-disabled')!=='true'){order=null;refresh();}};
   $('select-export-current').onclick=()=>selectOnly(model.id);
   $('select-export-clear').onclick=()=>selectOnly();
   $('select-export-cancel').onclick=()=>dialog.close();
@@ -2056,7 +2195,8 @@ function chooseExportScope(){
       list.onchange=range.oninput=format.onchange=null;
       $('select-export-current').onclick=$('select-export-clear').onclick=$('select-export-cancel').onclick=null;
       $('select-export-form').onsubmit=null;
-      list.replaceChildren();
+      resetOrder.onclick=null;
+      list.replaceChildren();orderList.replaceChildren();
       resolve(dialog.returnValue==='export'?scope:null);
     },{once:true});
     dialog.showModal();
