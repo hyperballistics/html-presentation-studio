@@ -6,14 +6,17 @@ import {reviewBlockStart,reviewFileLimit,reviewJSON,reviewPage,reviewVersion} fr
 function startReview(limit){
   const $=id=>document.getElementById(id);
   const block=$('studio-review-v1'), panel=$('studio-review'), pristine=panel.cloneNode(true);
+  const reader=$('sr-reader'), stage=reader.querySelector('main'), fallback=$('sr-fallback');
   const packet=JSON.parse(block.textContent), pagePicker=$('sr-page'), target=$('sr-target'), filter=$('sr-filter');
   const list=$('sr-threads'), field=$('sr-body'), form=$('sr-compose'), status=$('sr-status');
-  const cancel=$('sr-cancel-reply'), jump=$('sr-locate');
+  const cancel=$('sr-cancel-reply'), jump=$('sr-locate'), reviewToggle=$('sr-review-toggle');
+  const previous=$('sr-prev'), next=$('sr-next'), fullscreen=$('sr-fullscreen');
+  const pageTrigger=$('sr-page-trigger'), pageChoices=$('sr-page-choices');
+  const toolbar=$('sr-toolbar'), pristineToolbar=toolbar.cloneNode(true);
+  const choices=new Map();
   let selected, reply=null;
   const pages=new Map(packet.pages.map(page=>[page.id,page]));
-  const nodes=new Map([...document.querySelectorAll('main [data-page-id]')].map(n=>[n.dataset.pageId,n]));
-  const nav=document.querySelector('nav');
-  const links=new Map([...nav.querySelectorAll('a')].map(a=>[a.hash.slice(6),a]));
+  const sheets=new Map([...stage.children].map(sheet=>[sheet.firstElementChild.dataset.pageId,sheet]));
   const fragmentPage=()=>location.hash.startsWith('#page-')?location.hash.slice(6):'';
   const make=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
   const button=(text,onclick)=>Object.assign(make('button',text),{type:'button',onclick});
@@ -39,9 +42,8 @@ function startReview(limit){
     return [...byId.values()];
   }
   function locate(objectId){
-    const slide=nodes.get(current().id);
+    const slide=sheets.get(selected).firstElementChild;
     const node=[...slide.children].find(o=>o.dataset.editId===objectId)??slide;
-    node.scrollIntoView({block:'center',inline:'nearest'});
     document.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
     node.classList.add('sr-highlight');
   }
@@ -84,26 +86,62 @@ function startReview(limit){
     say('有未下载的反馈。');
     render();return true;
   }
+  function showReview(open){
+    panel.hidden=!open;
+    reviewToggle.setAttribute('aria-expanded',String(open));
+    if(!open){
+      document.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
+      reviewToggle.focus();
+    }
+  }
   function choosePage(id,objectId){
     if(id===selected&&(objectId===undefined||objectId===target.value))return true;
     if(reply||field.value.trim()){
+      showReview(true);
       say('请先发送或清空正在输入的内容再切换位置。');
+      field.focus();
       return false;
     }
     if(id!==selected)updatePage(id);
     if(objectId!==undefined)target.value=objectId;
     return true;
   }
+  function fit(){
+    const slide=sheets.get(selected).firstElementChild;
+    const w=slide.offsetWidth,h=slide.offsetHeight;
+    const scale=Math.min((stage.clientWidth-24)/w,(stage.clientHeight-24)/h);
+    if(scale>0&&Number.isFinite(scale))stage.style.setProperty('--sr-scale',scale);
+  }
   function updatePage(id){
-    links.get(selected)?.removeAttribute('aria-current');
+    sheets.get(selected)?.removeAttribute('data-sr-current');
+    choices.get(selected)?.removeAttribute('aria-current');
+    choices.get(selected)?.removeAttribute('autofocus');
     pagePicker.value=selected=id;
-    links.get(selected)?.setAttribute('aria-current','page');
+    sheets.get(id).setAttribute('data-sr-current','');
+    previous.disabled=pagePicker.selectedIndex===0;
+    next.disabled=pagePicker.selectedIndex===packet.pages.length-1;
+    const pageIndex=(pagePicker.selectedIndex+1)+' / '+packet.pages.length;
+    $('sr-index').textContent=pageIndex;
+    pageTrigger.setAttribute('aria-label','跳转到页，'+pageIndex);
+    choices.get(id)?.setAttribute('aria-current','page');
+    choices.get(id)?.setAttribute('autofocus','');
     document.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
     target.replaceChildren(new Option('整页',''),...current().objects.map(o=>new Option(o.label,o.id)));
-    const basis=current(), time=basis.sourceModifiedAt?date.format(new Date(basis.sourceModifiedAt)):'时间未知';
-    $('sr-basis').textContent=(basis.view==='draft'?'浏览器草稿':'已保存源')+' · 基线 '+time;
-    $('sr-basis').title=basis.sourceRevision+' / '+basis.fingerprint;
-    render();
+    render();fit();
+  }
+  function navigate(id){
+    const before=selected;
+    if(!choosePage(id))return false;
+    if(before!==selected)history.pushState(null,'','#page-'+selected);
+    return true;
+  }
+  function turn(offset){
+    const id=packet.pages[pagePicker.selectedIndex+offset]?.id;
+    if(!id)return;
+    const focused=document.activeElement;
+    if(navigate(id)&&((focused===previous&&previous.disabled)||(focused===next&&next.disabled))){
+      (focused===previous?next:previous).focus();
+    }
   }
   function save(html){
     if(field.value.trim()){say('请先提交或清空正在输入的内容再下载。');field.focus();return;}
@@ -114,7 +152,11 @@ function startReview(limit){
       copy.querySelector('#studio-review').replaceWith(pristine.cloneNode(true));
       copy.querySelector('#studio-review-v1').textContent=json;
       copy.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
-      copy.querySelector('nav [aria-current]')?.removeAttribute('aria-current');
+      copy.querySelector('#sr-reader').classList.remove('sr-active');
+      copy.querySelector('#sr-fallback').hidden=false;
+      copy.querySelector('#sr-toolbar').replaceWith(pristineToolbar.cloneNode(true));
+      copy.querySelector('main').removeAttribute('style');
+      copy.querySelector('[data-sr-current]')?.removeAttribute('data-sr-current');
       data='<!doctype html>\n'+copy.outerHTML;
     }
     const href=URL.createObjectURL(new Blob([data],{type:html?'text/html;charset=utf-8':'application/json'}));
@@ -126,26 +168,73 @@ function startReview(limit){
     say('已发起下载。');
   }
   pagePicker.replaceChildren(...packet.pages.map((p,i)=>new Option((i+1)+'. '+p.title,p.id)));
-  pagePicker.addEventListener('change',()=>{
-    if(choosePage(pagePicker.value))locate(null);
-    else pagePicker.value=selected;
-  });
-  nav.addEventListener('click',e=>{
-    const link=e.target.closest('a');
-    if(!link||e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
-    if(!choosePage(link.hash.slice(6)))e.preventDefault();
+  if(packet.pages.length===1){
+    previous.hidden=next.hidden=true;
+    $('sr-page-caret').hidden=true;
+  }else if(typeof pageChoices.showPopover==='function'){
+    pageChoices.hidden=false;
+    pageTrigger.disabled=false;
+    pageChoices.replaceChildren(...packet.pages.map((p,i)=>{
+      const choice=button('',()=>{
+        pageChoices.hidePopover();
+        navigate(p.id);
+      });
+      choice.dataset.pageChoice=p.id;
+      choice.title=p.title;
+      choice.append(make('span',String(i+1)),make('span',p.title));
+      choices.set(p.id,choice);
+      return choice;
+    }));
+    function placePageChoices(){
+      const trigger=pageTrigger.getBoundingClientRect();
+      pageChoices.style.setProperty('--sr-picker-x',((trigger.left+trigger.right)/2)+'px');
+      pageChoices.style.setProperty('--sr-picker-bottom',(innerHeight-trigger.top+10)+'px');
+    }
+    pageChoices.addEventListener('beforetoggle',e=>{if(e.newState==='open')placePageChoices();});
+    window.addEventListener('resize',()=>{
+      if(pageChoices.matches(':popover-open'))placePageChoices();
+    });
+    pageChoices.addEventListener('keydown',e=>{
+      const items=pageChoices.children, index=Array.prototype.indexOf.call(items,e.target);
+      if(index<0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      const next=e.key==='Home'?0:e.key==='End'?items.length-1:
+        e.key==='ArrowDown'?Math.min(index+1,items.length-1):e.key==='ArrowUp'?Math.max(index-1,0):-1;
+      if(next>=0){e.preventDefault();items[next].focus();}
+    });
+  }else{
+    pagePicker.hidden=false;
+    pagePicker.addEventListener('change',()=>{
+      if(!navigate(pagePicker.value))pagePicker.value=selected;
+    });
+  }
+  previous.onclick=()=>turn(-1);
+  next.onclick=()=>turn(1);
+  reviewToggle.onclick=()=>showReview(panel.hidden);
+  $('sr-review-close').onclick=()=>showReview(false);
+  window.addEventListener('keydown',e=>{
+    if(!e.defaultPrevented&&!e.isComposing&&e.key==='Escape'&&!panel.hidden&&
+      (panel.contains(e.target)||e.target===reviewToggle)){
+      e.preventDefault();showReview(false);return;
+    }
+    if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+      e.target.closest?.('input,textarea,select,[contenteditable],a,.sr-page-chip,#sr-page-choices')||
+      String(getSelection()).trim())return;
+    const offset=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+    if(offset){e.preventDefault();turn(offset);}
   });
   window.addEventListener('hashchange',()=>{
     const id=fragmentPage()||packet.pages[0].id;
-    if(!links.has(id)||choosePage(id))return;
+    if(!sheets.has(id)||choosePage(id))return;
     // Back/forward changes the fragment before this event. Keep the open composer on its original page.
-    history.replaceState(null,'',links.get(selected).hash);
-    locate(null);
+    history.replaceState(null,'','#page-'+selected);
   });
-  document.querySelector('main').addEventListener('click',e=>{
-    if(!panel.open||e.target.closest('a'))return;
+  stage.addEventListener('click',e=>{
+    if(panel.hidden||e.target.closest('a')||String(getSelection()).trim())return;
     const slide=e.target.closest('[data-page-id]');
-    if(slide)choosePage(slide.dataset.pageId,e.target.closest('[data-edit-id]')?.dataset.editId??'');
+    const object=e.target.closest('[data-edit-id]')?.dataset.editId;
+    if(!slide||!choosePage(slide.dataset.pageId,object??''))return;
+    if(object)locate(object);
+    else document.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
   });
   filter.addEventListener('change',render);
   jump.onclick=()=>locate(target.value||null);
@@ -159,15 +248,53 @@ function startReview(limit){
   };
   $('sr-copy').onclick=()=>save(true);
   $('sr-json').onclick=()=>save(false);
+  if(document.fullscreenEnabled&&reader.requestFullscreen){
+    fullscreen.hidden=false;
+    fullscreen.onclick=async()=>{
+      try{
+        if(document.fullscreenElement===reader)await document.exitFullscreen();
+        else await reader.requestFullscreen();
+      }catch{$('sr-player-status').textContent='此浏览器无法进入全屏。';}
+    };
+    const updateFullscreen=()=>{
+      const active=document.fullscreenElement===reader;
+      const label=active?'退出全屏':'全屏';
+      fullscreen.title=label;
+      fullscreen.setAttribute('aria-label',label);
+      fullscreen.querySelector('.sr-enter').toggleAttribute('hidden',active);
+      fullscreen.querySelector('.sr-exit').toggleAttribute('hidden',!active);
+      $('sr-player-status').textContent='';
+    };
+    updateFullscreen();
+    document.addEventListener('fullscreenchange',updateFullscreen);
+  }
   const initial=fragmentPage();
-  updatePage(links.has(initial)?initial:packet.pages[0].id);compose();panel.hidden=false;
+  reader.classList.add('sr-active');fallback.hidden=true;
+  toolbar.hidden=false;
+  updatePage(sheets.has(initial)?initial:packet.pages[0].id);compose();
+  new ResizeObserver(fit).observe(stage);
 }
 
-const panel=`<details id="studio-review" hidden>
-<summary>审阅批注</summary>
+const icon=(d,attrs='')=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${attrs}><path d="${d}"/></svg>`;
+const toolbar=`<div id="sr-toolbar" aria-label="放映控制" role="group" hidden>
+<div class="sr-pagination" role="group" aria-label="页码导航">
+<button id="sr-prev" type="button" aria-label="上一页" title="上一页">${icon('m15 6-6 6 6 6')}</button>
+<div class="sr-page-chip">
+<button id="sr-page-trigger" type="button" popovertarget="sr-page-choices" title="跳转到页" disabled><span id="sr-index" aria-live="polite"></span>${icon('m7 10 5 5 5-5','id="sr-page-caret"')}</button>
+<select id="sr-page" aria-label="跳转到页" title="跳转到页" hidden></select>
+<div id="sr-page-choices" popover="auto" role="group" aria-label="跳转到页" hidden></div>
+</div>
+<button id="sr-next" type="button" aria-label="下一页" title="下一页">${icon('m9 6 6 6-6 6')}</button>
+</div>
+<div class="sr-view-actions" role="group" aria-label="查看方式">
+<button id="sr-review-toggle" type="button" aria-label="审阅批注" title="审阅批注" aria-expanded="false" aria-controls="studio-review">${icon('M6 5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 5h8m-8 3h5')}</button>
+<button id="sr-fullscreen" type="button" aria-label="全屏" title="全屏" hidden>${icon('M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5','class="sr-enter"')}${icon('M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4','class="sr-exit" hidden')}</button>
+</div>
+<span id="sr-player-status" role="status"></span>
+</div>`;
+const panel=`<aside id="studio-review" aria-labelledby="sr-review-heading" hidden>
+<header class="sr-review-header"><h2 id="sr-review-heading">批注</h2><button id="sr-review-close" type="button" aria-label="关闭批注" title="关闭批注">${icon('m6 6 12 12M18 6 6 18')}</button></header>
 <div class="sr-panel">
-<label for="sr-page">审阅页</label><select id="sr-page"></select>
-<p id="sr-basis"></p>
 <form id="sr-compose">
 <label for="sr-target">位置</label><div class="sr-actions"><select id="sr-target"></select><button id="sr-locate" type="button">定位</button></div>
 <label for="sr-body" id="sr-body-label">批注正文</label><textarea id="sr-body" required maxlength="2000" rows="3"></textarea>
@@ -177,26 +304,82 @@ const panel=`<details id="studio-review" hidden>
 <p id="sr-status" role="status"></p>
 <label for="sr-filter">显示批注</label><select id="sr-filter"><option value="open">未解决</option><option value="all">全部</option><option value="resolved">已解决</option></select>
 <p id="sr-empty">没有符合筛选条件的批注。</p><ol id="sr-threads" aria-label="批注线程"></ol>
-</div></details>`;
+</div></aside>`;
 const css=`
-nav{padding-inline-end:8rem}
-nav a[aria-current="page"]{border-color:currentColor;font-weight:700}
-#studio-review{position:fixed;z-index:2;inset:.35rem .65rem auto auto;background:${THEME.paper};color:${THEME.text};border:1px solid ${THEME.line};border-radius:.5rem;box-shadow:0 .25rem 1rem #0002}
-#studio-review summary{padding:.4rem .65rem;cursor:pointer}
-.sr-panel{box-sizing:border-box;width:min(26rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 4rem);overflow:auto;padding:.65rem .8rem .8rem;border-top:1px solid ${THEME.line}}
-.sr-panel select,.sr-panel textarea{box-sizing:border-box;display:block;width:100%;margin:.25rem 0 .6rem}
-.sr-panel button,.sr-panel select,.sr-panel textarea{font:inherit}
-.sr-panel button{background:#f6f8fa;color:inherit;border:1px solid #a3adb9;border-radius:.35rem;padding:.35em .6em;cursor:pointer}
-.sr-panel button:disabled{cursor:default;opacity:.65}
-.sr-panel button:hover:not(:disabled){background:#eaf0f7}
-.sr-actions{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap;margin:.35rem 0}
-.sr-actions select{flex:1;min-width:12rem}
-#sr-basis,#sr-status{color:${THEME.muted}}
+#sr-reader[hidden],#sr-reader [hidden],#sr-fallback[hidden]{display:none}
+#sr-reader.sr-active{height:100vh;height:100dvh;box-sizing:border-box;display:grid;grid-template:"stage" minmax(0,1fr) "controls" auto / minmax(0,1fr);gap:.35rem .6rem;padding:0 max(.7rem,env(safe-area-inset-right)) max(.55rem,env(safe-area-inset-bottom)) max(.7rem,env(safe-area-inset-left));background:${THEME.background}}
+#sr-reader.sr-active:has(#studio-review:not([hidden])){grid-template:"stage comments" minmax(0,1fr) "controls controls" auto / minmax(0,1fr) min(24rem,35vw)}
+.sr-active main{grid-area:stage;display:grid;place-items:center;min-width:0;min-height:0}
+.sr-active .sheet:not([data-sr-current]){display:none}
+.sr-active .sheet{margin:0;overflow:hidden;width:calc(var(--page-width) * var(--sr-scale,1));height:calc(var(--page-height) * var(--sr-scale,1));box-shadow:0 .35rem 1.6rem #0d26331f}
+.sr-active .slide{transform-origin:top left;transform:scale(var(--sr-scale,1))}
+#sr-toolbar{grid-area:controls;justify-self:center;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.15rem;max-inline-size:100%;box-sizing:border-box;padding:.25rem;background:${THEME.paper};border:1px solid #0d263317;border-radius:1.6rem;box-shadow:0 .15rem .4rem #0d263317,0 .4rem 1.4rem #0d26330d;color:${THEME.component};font-size:.875rem}
+.sr-pagination,.sr-view-actions{display:flex;align-items:center;gap:.1rem}
+.sr-view-actions{border-inline-start:1px solid ${THEME.line};padding-inline-start:.25rem}
+#sr-toolbar button:not([data-page-choice]),.sr-review-header button{display:inline-flex;align-items:center;justify-content:center;gap:.2rem;min-block-size:2.5rem;min-inline-size:2.5rem;box-sizing:border-box;background:transparent;border:0;border-radius:999px;padding:.25rem .5rem;color:inherit;font:inherit}
+#sr-toolbar button,.sr-review-header button{cursor:pointer}
+#sr-toolbar svg,.sr-review-header svg{flex:none}
+#sr-toolbar button:disabled{opacity:.38;cursor:default}
+#sr-toolbar button:active:not(:disabled,[data-page-choice]),.sr-page-chip:has(select:not([hidden]):active){background:${THEME.band}}
+.sr-page-chip{position:relative;font-variant-numeric:tabular-nums;white-space:nowrap}
+#sr-toolbar #sr-page-trigger{padding-inline:.55rem}
+#sr-toolbar #sr-page-trigger:disabled{opacity:1;pointer-events:none}
+.sr-page-chip:has(#sr-page-choices:popover-open) #sr-page-trigger{background:${THEME.card}}
+.sr-page-chip svg{width:.875rem;height:.875rem}
+.sr-page-chip:has(select:focus-visible){outline:2px solid ${THEME.accent};outline-offset:1px}
+#sr-page{position:absolute;inset:0;inline-size:100%;block-size:100%;opacity:0;cursor:pointer}
+#sr-page-choices{position:fixed;inset:auto;bottom:var(--sr-picker-bottom);left:clamp(12px,calc(var(--sr-picker-x) - min(10rem,50vw - 12px)),max(12px,100vw - 20rem - 12px));box-sizing:border-box;width:min(20rem,100vw - 24px);max-height:min(22rem,100dvh - var(--sr-picker-bottom) - 12px);overflow:auto;overscroll-behavior:contain;margin:0;padding:.3rem;background:${THEME.paper};color:${THEME.component};border:1px solid ${THEME.line};border-radius:.9rem;box-shadow:0 .25rem .7rem #0d263319,0 .65rem 2rem #0d263319}
+#sr-page-choices button{display:grid;grid-template-columns:2.6ch minmax(0,1fr) 1rem;align-items:center;gap:.6rem;width:100%;min-block-size:2.5rem;border:0;border-radius:.55rem;background:transparent;color:inherit;font:inherit;text-align:start;padding:.45rem .65rem}
+#sr-page-choices button span:first-child{color:${THEME.muted};text-align:end}
+#sr-page-choices button span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+#sr-page-choices button[aria-current="page"]{background:${THEME.band};color:${THEME.accent}}
+#sr-page-choices button[aria-current="page"]::after{content:"";justify-self:center;width:.35rem;height:.65rem;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg}
+#sr-page-choices button:focus-visible{outline-offset:-2px}
+#sr-player-status{flex-basis:100%;text-align:center;color:${THEME.muted};padding-inline:.6rem}
+#sr-player-status:empty{position:absolute}
+#sr-review-toggle[aria-expanded="true"]{background:${THEME.band};color:${THEME.accent};box-shadow:inset 0 0 0 1px ${THEME.accent}}
+#studio-review{grid-area:comments;display:flex;flex-direction:column;min-width:0;min-height:0;margin-top:.65rem;background:${THEME.paper};border:1px solid ${THEME.line};border-radius:.8rem}
+.sr-review-header{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.35rem .45rem .35rem .8rem;border-bottom:1px solid ${THEME.line};color:${THEME.component}}
+.sr-review-header h2{margin:0;font-size:1rem;font-weight:700}
+.sr-panel{box-sizing:border-box;min-height:0;overflow:auto;padding:.65rem .8rem .8rem}
+@media (hover:hover){
+  #sr-toolbar button:hover:not(:disabled,[aria-expanded="true"],[data-page-choice]),.sr-page-chip:has(select:not([hidden]):hover),.sr-review-header button:hover{background:${THEME.card}}
+  #sr-page-choices button:hover:not([aria-current]){background:${THEME.card}}
+}
+@media (forced-colors:active){
+  #sr-review-toggle[aria-expanded="true"]{outline:1px solid Highlight;outline-offset:-2px}
+}
+.sr-active :is(button,select,textarea,.sheet):focus-visible{outline:2px solid ${THEME.accent};outline-offset:2px}
+@media (max-width:720px){
+  #sr-reader.sr-active:has(#studio-review:not([hidden])){grid-template:"stage" minmax(0,1fr) "comments" auto "controls" auto / minmax(0,1fr)}
+  #studio-review{margin-top:0}
+  .sr-panel{max-height:40dvh}
+}
+@media (pointer:coarse){#sr-toolbar button,.sr-page-chip,.sr-review-header button{min-block-size:44px;min-inline-size:44px}}
+.sr-panel :is(select,textarea){box-sizing:border-box;display:block;width:100%;margin:.25rem 0 .6rem;background:${THEME.paper};color:inherit;border:1px solid ${THEME.line};border-radius:.45rem;padding:.35rem .5rem}
+.sr-panel :is(button,select,textarea){font:inherit}
+.sr-panel button{min-block-size:2rem;background:${THEME.paper};color:${THEME.component};border:1px solid ${THEME.line};border-radius:.45rem;padding:.35em .65em;cursor:pointer}
+.sr-panel button:disabled{cursor:default;opacity:.55}
+#sr-submit{background:${THEME.accent};border-color:${THEME.accent};color:${THEME.paper};font-weight:700}
+@media (hover:hover){
+  .sr-panel button:hover:not(:disabled){background:${THEME.card}}
+  .sr-panel #sr-submit:hover:not(:disabled){background:${THEME.heading}}
+}
+@media (pointer:coarse){.sr-panel :is(button,select){min-block-size:44px}}
+.sr-actions{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.35rem 0}
+.sr-actions select{flex:1;min-width:min(12rem,100%);margin:0}
+#sr-status{color:${THEME.muted}}
 #sr-threads{padding-left:1.35rem}#sr-threads li{border-top:1px solid ${THEME.line};padding:.5rem 0}
 #sr-threads p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.4em 0}
 #sr-threads time{font-size:.85em;color:#414d5e}
 .sr-highlight{outline:3px solid ${THEME.accent};outline-offset:-3px}
-@media print{#studio-review{display:none}.sr-highlight{outline:none}}
+@media print{
+  #sr-toolbar,#studio-review{display:none!important}
+  #sr-reader.sr-active,.sr-active main{display:block;height:auto;padding:0;background:transparent}
+  .sr-active .sheet,.sr-active .sheet:not([data-sr-current]){display:block;width:var(--page-width);height:var(--page-height);box-shadow:none}
+  .sr-active .slide{transform:none}
+  .sr-highlight{outline:none}
+}
 `;
 
 export async function renderReviewHTML(snapshots,options,{workspaceId,seeds=[],operations=[]}){
@@ -208,6 +391,9 @@ export async function renderReviewHTML(snapshots,options,{workspaceId,seeds=[],o
   const hash=btoa(String.fromCharCode(...bytes));
   return renderDeckHTML(snapshots.map(page=>page.model),options)
     .replace("default-src 'none';","default-src 'none'; script-src 'sha256-"+hash+"';")
-    .replace('</style></head><body>',()=>css+'</style></head><body>\n'+reviewBlockStart+json+'</script>\n'+panel)
+    .replace('</style></head><body>',()=>css+'</style></head><body>\n'+reviewBlockStart+json+'</script>')
+    .replace('<nav aria-label="页码导航">','<nav id="sr-fallback" aria-label="页码导航">')
+    .replace('<main>','<div id="sr-reader"><main>')
+    .replace('</main>',()=>'</main>'+toolbar+panel+'</div>')
     .replace(/<\/body><\/html>\n$/,()=>`<script>${runtime}</script>\n</body></html>\n`);
 }

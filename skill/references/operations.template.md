@@ -28,9 +28,10 @@ In supported workbenches, **图片 → 缩放模式** defaults to proportional r
 
 ## Selective Export and Comments
 
+- In Studio, when no canvas object is selected and focus is not in an input, use **← / →** to turn pages. The outline follows the active page and scrolls its thumbnail into view. See the workspace README for shortcuts and exceptions.
 - **条件导出** combines selected sections, individual pages, and outline-number ranges. If **导出顺序** is available, move rows for this export only. The page-range input still uses original outline numbers. HTML produces one offline file, including for multiple pages. A UI export can include drafts; it does not write source.
 - **批注** opens the current page's threads. Choose the whole page or an object, then add, reply, resolve, or reopen. A missing object does not delete its thread. Posted comments are saved in `.runtime/reviews/`, independent of source, browser drafts, and SOP approvals. Resolving a thread does not authorize a write or approve a page. Git does not transfer the local review store.
-- In versions that support offline review, ordinary Studio HTML exports allow comments by default but do not include existing threads unless selected. Return a downloaded commented HTML copy or feedback JSON via **批注 → 导入审阅反馈**. Preview and confirm the selected pages; an export from another workspace can only be previewed. PDF and command-line exports do not carry comments. For exact controls and workspace migration, use the workspace README.
+- In versions that support offline review, ordinary Studio HTML exports allow comments by default but do not include existing threads unless selected. Review copies open in a single-slide player; click the page count to jump, and use the comment icon to open or close review without losing text. Return a downloaded commented HTML copy or feedback JSON via **批注 → 导入审阅反馈**. Preview and confirm the selected pages; an export from another workspace can only be previewed. PDF and command-line exports do not carry comments. For exact controls and workspace migration, use the workspace README.
 
 ## Smart Drag Alignment
 

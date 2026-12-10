@@ -108,8 +108,8 @@ npm run test:browser
 
 发布批注后自动保存到工作区的 `.runtime/reviews/`，刷新或重启仍可查看。批注不会修改页模型、草稿或章级审批，也不随 Git 同步。
 
-1. **发稿。** Studio 普通 HTML 导出（包括条件导出）默认勾选「允许批注」，审阅面板默认收起。取消勾选可生成纯展示件。默认不携带已有批注；只有勾选「携带已有批注」才会随所选页面分享。文件不包含讲者备注或工作区路径。PDF、命令行导出、SOP 批准版和冲突草稿另存保持原样。
-2. **离线反馈。** 用浏览器打开本地 HTML，展开「审阅批注」，选择页和对象或「整页」。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。原文件不变；未下载的批注仅在当前窗口，不会自动恢复。
+1. **发稿。** Studio 普通 HTML 导出（包括条件导出）默认勾选「允许批注」。打开后按单页等比放映，底栏支持翻页和全屏，点击页码可在浮层中跳页；左右方向键可翻页，输入批注时不抢按键。审阅面板默认收起，展开时与当前页分开显示。关闭脚本仍可顺序浏览。取消勾选可生成纯展示件。默认不携带已有批注；只有勾选「携带已有批注」才会随所选页面分享。文件不包含讲者备注或工作区路径。PDF、命令行导出、SOP 批准版和冲突草稿另存保持原样。
+2. **离线反馈。** 用浏览器打开本地 HTML，从底栏展开「审阅批注」，选择「整页」或点击画布上的对象定位。关闭批注不换页、不清空输入；有未发送内容时，跳页会返回批注输入框。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。原文件不变；未下载的批注仅在当前窗口，不会自动恢复。
 3. **回收。** 在 Studio 的「批注 → 导入审阅反馈」选择 HTML 或 JSON，核对预检后按页选择合并。可以分批合并；勾选不会被重置。确认时只重验本次所选页，若其源或批注已变化，须重新预检。重复操作跳过，状态冲突不覆盖。磁盘未见对象的反馈仍保留在该页；缺页反馈显示在「缺页归档」，恢复同一页 ID 后回到页内。外工作区只能预览。写入按页原子执行，发生 I/O 失败时已保存页保留，可继续合并未写入的页。
 4. **迁移。** 搬迁同一工作区时复制 `.studio-review.json` 和 `.runtime/reviews/`，分别保留审阅身份和已存批注。用模板新建独立项目时不要复制这两个位置。
 
@@ -128,7 +128,7 @@ npm run test:browser
 在「导出顺序」中用「上移」「下移」临时调整，也可点「恢复大纲顺序」。列表同时显示导出位置和原大纲页码；范围输入仍使用原大纲页码。换格式不重置顺序；取消或完成导出后不保留排序，不修改大纲、源文件或草稿。
 
 - **PDF** 把所选页合成一个文件。浏览器打印回退也只打印所选页。
-- **HTML** 输出一个离线 `.html` 文件。选择多页时，打开文件可按导出顺序滚动浏览，也可用顶部页码跳转。字体和许可证内嵌在文件里。
+- **HTML** 输出一个离线 `.html` 文件。选择多页时，审阅件按导出顺序逐页播放；纯展示件按导出顺序滚动浏览，可用顶部页码跳转。字体和许可证内嵌在文件里。
 
 选好后点「选择保存方式…」，沿用下文的系统另存、浏览器下载或预设导出根目录。条件导出对当前页使用所见版本，其他页优先使用可用的浏览器草稿。HTML 在选择保存方式前固定范围、顺序及版本。源文件由「写回源文件」单独维护。
 
@@ -409,8 +409,8 @@ Click **Comments** in the top toolbar to open the sidebar. A single selected obj
 
 Posted comments are saved in the workspace's `.runtime/reviews/` directory and survive browser reloads and server restarts. They do not change slide models, drafts, or chapter approvals, and are not synced by Git.
 
-1. **Share.** Ordinary Studio HTML exports, including Selective Export, have **Allow Comments** enabled and the review panel collapsed by default. Uncheck it for a view-only file. Existing comments are shared for the selected pages only if you check **Include Existing Comments**. The file contains no speaker notes or workspace paths. PDF, CLI exports, SOP-approved exports, and conflict draft copies are unchanged.
-2. **Review offline.** Open the local HTML in a browser, expand **Review Comments**, and select a page and object or **Whole Page**. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. The original file is unchanged; edits not downloaded are held only in the current window.
+1. **Share.** Ordinary Studio HTML exports, including Selective Export, have **Allow Comments** enabled by default. They open in a fit-to-window, single-slide player with previous/next and fullscreen controls. Click the page count to open the page picker. The arrow keys turn pages without interrupting comment entry. The review panel starts collapsed and opens alongside the slide without covering it. With scripting disabled, the slides remain readable in order. Uncheck it for a view-only file. Existing comments are shared for the selected pages only if you check **Include Existing Comments**. The file contains no speaker notes or workspace paths. PDF, CLI exports, SOP-approved exports, and conflict draft copies are unchanged.
+2. **Review offline.** Open the local HTML in a browser, open **Review Comments** from the bottom bar, then select **Whole Page** or click an object on the slide to locate it. Closing the panel keeps the current slide and input; attempting to change pages with unsent text returns focus to the comment field. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. The original file is unchanged; edits not downloaded are held only in the current window.
 3. **Import.** Under **Comments → Import Review Feedback**, select HTML or JSON, check the preview, and choose which pages to merge. You can merge in batches without resetting the selection. Studio revalidates only the selected pages when you confirm; run Preview again if their sources or comments have changed. Duplicates are skipped and conflicting status changes are not overwritten. Feedback stays with its page even when the object is absent from the saved source. Feedback for a missing page appears in **Missing Page Archive** and returns to that page if its ID is restored. Other workspaces' files are preview-only. Writes are atomic per page: an I/O failure preserves pages already saved and lets you retry the rest.
 4. **Move a workspace.** Keep `.studio-review.json` and `.runtime/reviews/` with the workspace to preserve its review identity and saved comments, respectively. Do not carry them into a new project made from the template.
 
@@ -429,7 +429,7 @@ Click **Selective Export** to the right of **Export PDF**. Choose PDF or HTML, t
 Use **Move Up** and **Move Down** under **Export Order**, or choose **Restore Outline Order**. The list shows both export positions and original outline numbers. Enter page ranges using the original outline numbers. Switching formats keeps the order. Closing or completing the export discards it without changing the outline, sources, or drafts.
 
 - **PDF** combines the selected pages into one file. Browser print fallback also prints only the selected pages.
-- **HTML** creates one offline `.html` file. For multiple pages, scroll in export order or jump using the page numbers at the top. Fonts and licenses are embedded.
+- **HTML** creates one offline `.html` file. For multiple pages, review copies play in export order. View-only copies scroll in export order and have page links at the top. Fonts and licenses are embedded.
 
 Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. HTML freezes the selected range, order, and versions before the save method is chosen. Manage the source files separately with **Write Back to Source**.
 
