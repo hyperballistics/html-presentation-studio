@@ -61,7 +61,7 @@ npm run test:browser
 | [tools/](tools/) | 本地服务、命令行工具和测试 |
 | [workbench/](workbench/) | 浏览器工作台、模型渲染和字体资产 |
 
-目录的 `README.md` 逐项列出本目录受 Git 跟踪的文件。新增或更名文件时，同步更新对应说明。新增长期维护的目录时，沿用「用途」「主要内容」「维护边界」并更新上一级入口。Git 操作按 [Agent Git 维护原则](agents/git.md) 执行。
+目录的 `README.md` 逐项列出本目录受 Git 跟踪的文件。新增或更名文件时，同步更新对应说明。新增长期维护的目录时，沿用「用途」「主要内容」「维护边界」并更新上一级入口。Git 操作按 [Agent Git 维护原则](agents/git.md) 执行；维护取舍与验证结果见[维护记录](agents/maintenance-log.md)。
 
 ### 根目录文件
 
@@ -69,6 +69,7 @@ npm run test:browser
 |---|---|
 | [`.gitignore`](.gitignore) | 排除本机状态、依赖、生成产物和环境配置文件。 |
 | [`AGENTS.md`](AGENTS.md) | 项目级 Agent 入口，按任务指向应读取的规则和数据。 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 记录版本与未发布的用户可见变化。 |
 | [`CLAUDE.md`](CLAUDE.md) | 将 Claude Code 路由到共用的 `AGENTS.md`。 |
 | [`CONSTITUTION.md`](CONSTITUTION.md) | 定义源文件、草稿、写回、历史和导出必须遵守的项目约定。 |
 | [`LICENSE`](LICENSE) | 项目采用的 MIT 许可证。 |
@@ -104,13 +105,13 @@ npm run test:browser
 
 ### 批注审阅
 
-在顶部点「批注」打开右侧面板。单选对象时默认批注该对象，也可以在「批注位置」改选整页或其他对象。批注跟随当前页，可定位原对象、回复、标记已解决或重新打开，并按状态筛选。对象移除后，批注仍保留并标记「原对象不存在」。
+点顶部「批注」将右栏切换为当前页讨论，再点一次返回属性。点列表里的对象名或画布上的编号可以相互定位，不改变编辑选区。点「新建」才打开输入框；单选对象时默认批注该对象，也可改选整页或其他对象。展开讨论可回复、解决或重新打开。返回「属性」会隐藏画布批注标记，未发送的文字仍保留。对象移除后，讨论仍会显示并标记「原对象不存在」。
 
 发布批注后自动保存到工作区的 `.runtime/reviews/`，刷新或重启仍可查看。批注不会修改页模型、草稿或章级审批，也不随 Git 同步。
 
 1. **发稿。** Studio 普通 HTML 导出（包括条件导出）默认勾选「允许批注」。打开后按单页等比放映，底栏支持翻页和全屏，点击页码可在浮层中跳页；左右方向键可翻页，输入批注时不抢按键。审阅面板默认收起，展开时与当前页分开显示。关闭脚本仍可顺序浏览。取消勾选可生成纯展示件。默认不携带已有批注；只有勾选「携带已有批注」才会随所选页面分享。文件不包含讲者备注或工作区路径。PDF、命令行导出、SOP 批准版和冲突草稿另存保持原样。
 2. **离线反馈。** 用浏览器打开本地 HTML，从底栏展开「审阅批注」，选择「整页」或点击画布上的对象定位。关闭批注不换页、不清空输入；有未发送内容时，跳页会返回批注输入框。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。原文件不变；未下载的批注仅在当前窗口，不会自动恢复。
-3. **回收。** 在 Studio 的「批注 → 导入审阅反馈」选择 HTML 或 JSON，核对预检后按页选择合并。可以分批合并；勾选不会被重置。确认时只重验本次所选页，若其源或批注已变化，须重新预检。重复操作跳过，状态冲突不覆盖。磁盘未见对象的反馈仍保留在该页；缺页反馈显示在「缺页归档」，恢复同一页 ID 后回到页内。外工作区只能预览。写入按页原子执行，发生 I/O 失败时已保存页保留，可继续合并未写入的页。
+3. **回收。** 在 Studio 的「批注 → ⋯ → 导入审阅反馈」选择 HTML 或 JSON，核对预检后按页选择合并。可以分批合并；勾选不会被重置。确认时只重验本次所选页，若其源或批注已变化，须重新预检。重复操作跳过，状态冲突不覆盖。磁盘未见对象的反馈仍保留在该页；缺页反馈显示在「缺页归档」，恢复同一页 ID 后回到页内。外工作区只能预览。写入按页原子执行，发生 I/O 失败时已保存页保留，可继续合并未写入的页。
 4. **迁移。** 搬迁同一工作区时复制 `.studio-review.json` 和 `.runtime/reviews/`，分别保留审阅身份和已存批注。用模板新建独立项目时不要复制这两个位置。
 
 ### 播放审阅与动画
@@ -362,7 +363,7 @@ Test direct rendering with `npm run export -- pdf --out ./studio-smoke.pdf`. The
 | [tools/](tools/) | Local server, command-line tools, and tests |
 | [workbench/](workbench/) | Browser editor, model renderer, and font assets |
 
-Each directory's `README.md` describes its tracked files. Update it when adding or renaming a file. For a new long-lived directory, use the same Purpose, Contents, and Maintenance Boundaries structure and update the parent index. Follow the [Agent Git maintenance rules](agents/git.md) for Git operations.
+Each directory's `README.md` describes its tracked files. Update it when adding or renaming a file. For a new long-lived directory, use the same Purpose, Contents, and Maintenance Boundaries structure and update the parent index. Follow the [Agent Git maintenance rules](agents/git.md) for Git operations. See the [maintenance log](agents/maintenance-log.md) for decisions and verification results.
 
 ### Root Files
 
@@ -370,6 +371,7 @@ Each directory's `README.md` describes its tracked files. Update it when adding 
 |---|---|
 | [`.gitignore`](.gitignore) | Excludes local state, dependencies, generated output, and environment configuration. |
 | [`AGENTS.md`](AGENTS.md) | Routes project-level agent tasks to the relevant rules and data. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Records versioned and unreleased user-facing changes. |
 | [`CLAUDE.md`](CLAUDE.md) | Routes Claude Code to the shared `AGENTS.md`. |
 | [`CONSTITUTION.md`](CONSTITUTION.md) | Defines the rules for source files, drafts, writeback, history, and export. |
 | [`LICENSE`](LICENSE) | The project's MIT license. |
@@ -405,13 +407,13 @@ Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `En
 
 ### Reviewing with Comments
 
-Click **Comments** in the top toolbar to open the sidebar. A single selected object is the default target; use **Comment Target** to choose the whole page or another object. The list follows the current page. Jump to an object, reply, resolve or reopen a thread, and filter by status. If an object is removed, its comments stay visible and the target is marked as missing.
+Click **Comments** in the top toolbar to switch the sidebar to the current page’s discussions. Click it again to return to Properties. Object names in the list and numbered pins on the canvas link to each other without changing the edit selection. Click **New** to compose a comment on the selected object, the whole page, or another object. Expand a discussion to reply, resolve, or reopen it. Switching back to **Properties** hides the pins but keeps unsent text. If an object is removed, its comments stay visible and the target is marked as missing.
 
 Posted comments are saved in the workspace's `.runtime/reviews/` directory and survive browser reloads and server restarts. They do not change slide models, drafts, or chapter approvals, and are not synced by Git.
 
 1. **Share.** Ordinary Studio HTML exports, including Selective Export, have **Allow Comments** enabled by default. They open in a fit-to-window, single-slide player with previous/next and fullscreen controls. Click the page count to open the page picker. The arrow keys turn pages without interrupting comment entry. The review panel starts collapsed and opens alongside the slide without covering it. With scripting disabled, the slides remain readable in order. Uncheck it for a view-only file. Existing comments are shared for the selected pages only if you check **Include Existing Comments**. The file contains no speaker notes or workspace paths. PDF, CLI exports, SOP-approved exports, and conflict draft copies are unchanged.
 2. **Review offline.** Open the local HTML in a browser, open **Review Comments** from the bottom bar, then select **Whole Page** or click an object on the slide to locate it. Closing the panel keeps the current slide and input; attempting to change pages with unsent text returns focus to the comment field. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. The original file is unchanged; edits not downloaded are held only in the current window.
-3. **Import.** Under **Comments → Import Review Feedback**, select HTML or JSON, check the preview, and choose which pages to merge. You can merge in batches without resetting the selection. Studio revalidates only the selected pages when you confirm; run Preview again if their sources or comments have changed. Duplicates are skipped and conflicting status changes are not overwritten. Feedback stays with its page even when the object is absent from the saved source. Feedback for a missing page appears in **Missing Page Archive** and returns to that page if its ID is restored. Other workspaces' files are preview-only. Writes are atomic per page: an I/O failure preserves pages already saved and lets you retry the rest.
+3. **Import.** Under **Comments → ⋯ → Import Review Feedback**, select HTML or JSON, check the preview, and choose which pages to merge. You can merge in batches without resetting the selection. Studio revalidates only the selected pages when you confirm; run Preview again if their sources or comments have changed. Duplicates are skipped and conflicting status changes are not overwritten. Feedback stays with its page even when the object is absent from the saved source. Feedback for a missing page appears in **Missing Page Archive** and returns to that page if its ID is restored. Other workspaces' files are preview-only. Writes are atomic per page: an I/O failure preserves pages already saved and lets you retry the rest.
 4. **Move a workspace.** Keep `.studio-review.json` and `.runtime/reviews/` with the workspace to preserve its review identity and saved comments, respectively. Do not carry them into a new project made from the template.
 
 ### Review Mode and Animation

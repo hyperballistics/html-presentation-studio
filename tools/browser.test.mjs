@@ -104,17 +104,60 @@ async function drag(page,from,to){
   await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(...to,{steps:8});
 }
 
+regression('annotation-toolbar-toggle-preserves-selection-and-unposted-text',async({open})=>{
+  const page=await open(), toggle=el(page,'toggle-annotations');
+  const properties=el(page,'properties'), notes=el(page,'annotations-panel');
+  const heading=el(page,'right-panel-title'), body=el(page,'annotation-body');
+  assert.equal(await heading.isVisible(),true);
+  assert.equal(await heading.textContent(),'属性');
+  await layer(page,'edge').click();
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await properties.isVisible(),false);
+  assert.equal(await notes.isVisible(),true);
+  assert.equal(await heading.isVisible(),true);
+  assert.equal(await heading.textContent(),'批注');
+  assert.equal(await el(page,'right-panel').getByRole('tab').count(),0);
+  assert.equal(await body.isVisible(),false);
+  await el(page,'annotation-new').click();
+  await body.fill('未发送的批注');
+  await toggle.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await notes.isVisible(),false);
+  assert.equal(await properties.isVisible(),true);
+  assert.equal(await heading.isVisible(),true);
+  assert.equal(await heading.textContent(),'属性');
+  assert.equal(await layer(page,'edge').getAttribute('aria-pressed'),'true');
+  await toggle.press('Space');
+  assert.equal(await body.inputValue(),'未发送的批注');
+  await el(page,'toggle-right').click();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await el(page,'annotation-new').isVisible(),false);
+  await toggle.click();
+  assert.equal(await notes.isVisible(),true);
+  assert.equal(await body.inputValue(),'未发送的批注');
+});
+
 regression('page-and-object-annotations-stay-separate-from-drafts',async({root,open})=>{
   const page=await open(), edge=el(page,'slide').locator('.object[data-edit-id="edge"]');
   const panel=el(page,'annotations-panel'), body=el(page,'annotation-body'), target=el(page,'annotation-target');
   const list=el(page,'annotation-threads'), toggle=el(page,'toggle-annotations');
   const comment='请和上页术语保持一致。', reply='已核对。', literal='<b>整页批注</b>';
   await edge.click();await toggle.click();
+  await el(page,'annotation-new').click();
   assert.equal(await target.inputValue(),'edge');
   await body.fill(comment);await el(page,'annotation-submit').click();
   await list.getByText(comment,{exact:true}).waitFor();
-  await list.getByRole('button',{name:'定位对象：贴边对象',exact:true}).click();
-  assert.equal(await layer(page,'edge').getAttribute('aria-pressed'),'true');
+  await layer(page,'picture').click();
+  const pin=el(page,'annotation-pins').getByRole('button',{name:/贴边对象/});
+  await pin.click();
+  await page.locator('#slide [data-edit-id="edge"].annotation-located').waitFor();
+  assert.equal(await layer(page,'edge').getAttribute('aria-pressed'),'false');
+  const locate=list.getByRole('button',{name:/定位对象：贴边对象/});
+  await locate.click();
+  assert.equal(await pin.getAttribute('aria-pressed'),'false');
+  await locate.click();
+  assert.equal(await pin.getAttribute('aria-pressed'),'true');
   await list.getByRole('button',{name:'回复',exact:true}).click();
   await body.fill(reply);await el(page,'annotation-submit').click();
   await list.getByText(reply,{exact:true}).waitFor();
@@ -122,8 +165,10 @@ regression('page-and-object-annotations-stay-separate-from-drafts',async({root,o
   await list.getByText(comment,{exact:true}).waitFor({state:'hidden'});
   await el(page,'annotation-filter').selectOption('all');
   await list.getByText(comment,{exact:true}).waitFor();
+  await list.getByRole('button',{name:/定位对象：贴边对象/}).click();
   await list.getByRole('button',{name:'重新打开'}).click();
   await list.getByRole('button',{name:'标记为已解决'}).waitFor();
+  await el(page,'annotation-new').click();
   await target.selectOption('');await body.fill(literal);await el(page,'annotation-submit').click();
   await list.getByText(literal,{exact:true}).waitFor();
   assert.equal(await draft(page,first),undefined);
@@ -131,7 +176,8 @@ regression('page-and-object-annotations-stay-separate-from-drafts',async({root,o
   if(process.env.STUDIO_ANNOTATION_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_ANNOTATION_SCREENSHOT});
   await go(page,second);await list.getByText(comment,{exact:true}).waitFor({state:'hidden'});
   await go(page,first);await list.getByText(comment,{exact:true}).waitFor();
-  await page.reload();await toggle.click();await list.getByText(reply,{exact:true}).waitFor();
+  await page.reload();await toggle.click();await list.getByRole('button',{name:/定位对象：贴边对象/}).click();
+  await list.getByText(reply,{exact:true}).waitFor();
   await edge.click();await el(page,'delete').click();
   await list.getByText('原对象不存在',{exact:true}).waitFor();
   assert.equal(await list.getByText(comment,{exact:true}).isVisible(),true);
@@ -1821,6 +1867,7 @@ regression('studio-review-return-preflight-selection-and-archive',async({root,op
   await notes(page,'此草稿应保留');
   const before=await draft(page,first);
   await el(page,'toggle-annotations').click();
+  await el(page,'annotation-more').click();
   await el(page,'open-review-import').click();
   const file=el(page,'review-import-file'), confirm=el(page,'review-import-confirm');
   await file.setInputFiles(returnFile({...packet,workspaceId:'cd44c809-2390-4ac2-a456-e67810a5f18d'}));
@@ -1856,6 +1903,7 @@ regression('studio-review-return-preflight-selection-and-archive',async({root,op
   if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'review-import.png')});
   await el(page,'review-import-close').click();
   await el(page,'annotation-threads').getByText('外部对象反馈 <img>',{exact:true}).waitFor();
+  await el(page,'annotation-more').click();
   await el(page,'open-review-archive').click();
   await el(page,'review-archive-list').getByText('需要归档的反馈',{exact:true}).waitFor();
   assert.equal(await saved(root,first),renderHTML(source));
@@ -1866,6 +1914,7 @@ regression('default-review-export-shares-one-contract-across-destinations',async
   const {parseReviewFile}=await import('../workbench/review.mjs');
   const page=await open();
   await el(page,'toggle-annotations').click();
+  await el(page,'annotation-new').click();
   await el(page,'annotation-body').fill('原有内部批注');
   await el(page,'annotation-submit').click();
   await el(page,'annotation-threads').getByText('原有内部批注',{exact:true}).waitFor();
@@ -1920,6 +1969,7 @@ regression('default-review-export-shares-one-contract-across-destinations',async
     const reply=reader.waitForEvent('download');
     await el(reader,'sr-json').click();
     const path=await (await reply).path();
+    await el(page,'annotation-more').click();
     await el(page,'open-review-import').click();
     await el(page,'review-import-file').setInputFiles(path);
     await page.getByText('从实际离线导出回来的回复',{exact:true}).waitFor();

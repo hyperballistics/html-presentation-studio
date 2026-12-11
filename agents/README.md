@@ -12,6 +12,7 @@
 | [`deployment.md`](deployment.md) | 说明如何打包工作区并在其他 Agent 客户端运行。 |
 | [`design.md`](design.md) | 定义默认主题、视觉标准和随包字体的分发要求。 |
 | [`git.md`](git.md) | 规定 Agent 的分支选择、提交审阅、推送验证及回退边界。 |
+| [`maintenance-log.md`](maintenance-log.md) | 记录关键维护取舍、验证结果和兼容边界。 |
 | [`protocol.md`](protocol.md) | 约定单对象编辑请求、JSON 提案和人工采纳流程。 |
 
 ## 维护边界

@@ -859,7 +859,7 @@ function select(ids=[],draw=true){
   const next=selectGroups(model,ids);
   if(next.size!==selection.size||[...next].some(id=>!selection.has(id))){group='';sampling=null;selection=next;}
   if(draw){
-    const slide=$('slide');slide.querySelector('.annotation-located')?.classList.remove('annotation-located');
+    const slide=$('slide');
     drawSelection(slide);layers();inspector();annotations.update(true);
   }
 }
@@ -1415,13 +1415,30 @@ function setPanel(side,open,persistPreference=true) {
   if(!open&&panel.contains(document.activeElement))b.focus();
   if(side==='left'&&!open){finishLayerDrag(false);clearPageDrag();}
   panel.hidden=!open;$('workspace').classList.toggle(`${side}-closed`,!open);
-  b.setAttribute('aria-expanded',String(open));b.title=(open?'收起':'展开')+(side==='left'?'大纲':$('right-panel-title').textContent);b.setAttribute('aria-label',b.title);
-  if(side==='right')$('toggle-annotations').setAttribute('aria-expanded',String(open&&!$('annotations-panel').hidden));
+  const showAnnotations=side==='right'&&!$('annotations-panel').hidden;
+  const title=side==='left'?'大纲':showAnnotations?'批注':'属性';
+  b.setAttribute('aria-expanded',String(open));b.title=(open?'收起':'展开')+title;b.setAttribute('aria-label',b.title);
+  if(side==='right'){
+    $('right-panel-title').textContent=title;
+    $('toggle-annotations').setAttribute('aria-pressed',String(open&&showAnnotations));
+    if(!open)closeAnnotationMenu();
+    annotations.update();
+  }
   if(persistPreference)try{localStorage.setItem(panelKey(side),open?'open':'closed');}catch{}
   layoutPanels();
   if(side==='left'&&open)revealCurrentPage();
 }
 for(const side of ['left','right'])action(`toggle-${side}`,()=>setPanel(side,$(`toggle-${side}`).getAttribute('aria-expanded')==='false'));
+function closeAnnotationMenu(){
+  const menu=$('annotation-menu');
+  if(menu.matches(':popover-open'))menu.hidePopover();
+}
+on('annotation-menu','beforetoggle',e=>{
+  if(e.newState!=='open')return;
+  const rect=$('annotation-more').getBoundingClientRect();
+  e.currentTarget.style.setProperty('--annotation-menu-y',`${Math.min(rect.bottom+5,window.innerHeight-90)}px`);
+  e.currentTarget.style.right=`${Math.max(6,window.innerWidth-rect.right)}px`;
+});
 const annotations=createAnnotations({
   api,
   context(includeBasis=false){
@@ -1430,31 +1447,48 @@ const annotations=createAnnotations({
     const isDraft=!previewSource&&dirty();
     return {page,selected,basis:{view:isDraft?'draft':'source',sourceRevision:isDraft?draftBase:source.revision}};
   },
-  locate(id){
-    const slide=$('slide');
-    const target=slide.querySelector(`[data-edit-id="${CSS.escape(id)}"]`);
-    if(!target)return;
-    if(!previewSource)select([id]);
+  showPins(groups,located){
+    const pins=$('annotation-pins'), slide=$('slide'), page=model&&visiblePage();
+    const focused=pins.contains(document.activeElement)?document.activeElement.dataset.anchor:null;
     slide.querySelector('.annotation-located')?.classList.remove('annotation-located');
-    target.classList.add('annotation-located');
-    (target.querySelector('.arrow-shaft')??target).scrollIntoView({block:'nearest',inline:'nearest'});
+    pins.hidden=!groups.length;
+    const elements=[];
+    if(page){
+      const {w,h}=pageSize(page.format), objects=new Map(page.objects.map(o=>[o.id,o]));
+      for(const group of groups){
+        const o=objects.get(group.id);
+        if(!o)continue;
+        const arrow=o.type==='arrow', point=arrow?arrowRoute(o,page.objects).to:{x:o.x+o.w,y:o.y};
+        const button=make('button','annotation-pin',String(group.number));
+        button.type='button';button.dataset.anchor=o.id;
+        button.style.left=`clamp(12px, ${100*point.x/w}%, 100% - 12px)`;
+        button.style.top=`clamp(12px, ${100*point.y/h}%, 100% - 12px)`;
+        button.setAttribute('aria-label',`批注 ${group.number}：${group.label}（${group.count} 条）`);
+        button.setAttribute('aria-pressed',String(located===o.id));
+        button.onclick=group.open;
+        elements.push(button);
+      }
+      if(located)slide.querySelector(`[data-edit-id="${CSS.escape(located)}"]`)?.classList.add('annotation-located');
+    }
+    pins.replaceChildren(...elements);
+    if(focused)elements.find(el=>el.dataset.anchor===focused)?.focus({preventScroll:true});
+  },
+  reveal(id){
+    if(!id)return;
+    const node=$('slide').querySelector(`[data-edit-id="${CSS.escape(id)}"]`);
+    (node?.querySelector('.arrow-shaft')??node)?.scrollIntoView({block:'nearest',inline:'nearest'});
   },
 });
 mountReviewImport(api,annotations.reload);
-action('toggle-annotations',()=>{
+function selectInspector(showAnnotations){
   if(!model||busy)return;
   const panel=$('annotations-panel');
-  const open=panel.hidden||$('workspace').classList.contains('right-closed');
-  $('right-panel-title').textContent=open?'批注':'属性';
-  panel.hidden=!open;$('properties').hidden=open;
+  if(!showAnnotations)closeAnnotationMenu();
+  panel.hidden=!showAnnotations;$('properties').hidden=showAnnotations;
   setPanel('right',true,false);
-  if(open){
-    annotations.update(true);
-    annotations.reload();
-    panel.scrollIntoView({block:'nearest'});
-    panel.focus({preventScroll:true});
-  }else $('slide').querySelector('.annotation-located')?.classList.remove('annotation-located');
-});
+  if(showAnnotations)annotations.reload();
+}
+action('toggle-annotations',()=>selectInspector($('toggle-annotations').getAttribute('aria-pressed')!=='true'));
 function restoreOutlineSections() {
   for(const section of ['page-group','layer-group']) {
     const group=$(section), key=panelKey(section);
