@@ -88,13 +88,21 @@ npm run test:browser
 包内预置一页可运行示例，方便验证编辑、草稿和导出。它不是项目需求或正式案例；新项目按下文替换自己的内容指针。
 
 1. 单击画布文字对象只选中，拖动可移动位置；双击在点击处开始编辑，画布聚焦时也可选中对象后按 `F2`。编辑保留对象样式，长文在画布内展开，超出时在框内滚动，不改变对象位置或尺寸。按 `Esc` 退出文字编辑。在画布里选中文字后，按 `Ctrl/⌘+B` 可加粗，右侧「应用颜色」可修改该选区的颜色。粘贴使用纯文本。也可以从右侧属性修改字体、字号、字形、对齐、文字色。矩形支持像素圆角；形状支持独立填充、边框颜色和粗细（0 = 无边框）。点击色块打开颜色选择器，点「取色」吸取屏幕颜色；系统吸管不可用时，可点画布对象取样式色、点空白取背景。在左侧大纲、右侧属性的标题处可分别折叠；大纲内「页码」和「图层」也可点横条独立收起。刷新保留状态。在桌面视口可拖动大纲和属性栏靠画布的内边界来调整宽度；刷新或折叠后保留宽度偏好，窄视口沿用原布局。
-2. 修改会自动存为**当前浏览器本地草稿**，刷新可恢复；不会静默覆盖 HTML。点第二行工具栏的「写回源文件」审阅差异，确认后才原子写入，旧版备份在 `.runtime/history/`。草稿不能通过复制项目迁移；共享前请先写回，或导出。
-3. 源文件更新后，打开冲突页会先显示只读的磁盘最新版。横幅列出工作区、页名、草稿基准和当前磁盘版本。版本显示文件修改时间（按浏览器时区显示）和 SHA-256 的前 12 位，鼠标悬停可查看原始时间和完整哈希。未记录基准时间的旧草稿显示「时间未知」。点「处理版本冲突」可重新读取「查看最新源文件」或切换到「查看旧草稿」。切换会保留草稿，旧草稿可继续本地编辑，直接写回仍被阻止。「另存草稿副本」始终导出旧草稿的单页 HTML。「丢弃草稿…」会在二次确认并成功读取源文件后删除当前草稿。打开多个标签页时尽量不要同时编辑同一页；检测到本地草稿冲突会为当前标签页另存备用草稿，刷新同一标签页可找回。
+2. 默认自动保存**当前浏览器本地草稿**，刷新可恢复；不会静默覆盖 HTML。点第二行工具栏的「写回全部草稿」审阅当前工作区各页差异；一次确认后逐页重新校验并写入。结果按页列出；冲突或未通过门禁的草稿保留，不影响其他独立页，也不自动合并。受控章要求共同生效的页仍走章协作整批入口。普通页的旧版备份在 `.runtime/history/`。草稿不能通过复制项目迁移；共享前请先写回，或导出。
+3. 当前页无未写回改动时，Studio 在前台自动跟随磁盘上最后成功写回的版本（不区分 Agent 或手动）。有草稿时不替换画布；打开冲突页会先显示只读的磁盘最新版。横幅列出工作区、页名、草稿基准和当前磁盘版本。版本显示文件修改时间（按浏览器时区显示）和 SHA-256 的前 12 位，鼠标悬停可查看原始时间和完整哈希。未记录基准时间的旧草稿显示「时间未知」。点「处理版本冲突」可重新读取「查看最新源文件」或切换到「查看旧草稿」。切换会保留草稿，旧草稿可继续本地编辑，直接写回仍被阻止。「另存草稿副本」始终导出旧草稿的单页 HTML。「丢弃草稿…」会在二次确认并成功读取源文件后删除当前草稿。打开多个标签页时尽量不要同时编辑同一页；检测到本地草稿冲突会为当前标签页另存备用草稿，刷新同一标签页可找回。
 4. 「导出 HTML」输出当前所见版本的离线单页，默认允许批注，内嵌字体、许可证，约 19 MB。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
+
+### Studio 设置
+
+点左上角 HTML Studio 标题旁的图标打开设置；点卡片外或按 `Esc` 收起。设置仅保存在当前浏览器。
+
+- **自动保存草稿**默认开启，周期为 30 秒，可选 10 秒、30 秒、1 分钟或 5 分钟。换页、隐藏标签页或刷新前也会尝试保存待存草稿。关闭后，不删除已存草稿；离开有未存修改的页面会提示。自动保存不写回源文件。
+- **黑暗模式**只改变工作台，不改变幻灯片画面或导出。
+- **界面语言**可选简体中文、繁體中文或 English，立即生效；内容、讲者备注、批注及导出不翻译。
 
 ### 工具栏键盘操作
 
-`Tab` 进入对象工具栏后，用 `←` / `→` 移动焦点，`Home` / `End` 跳到首尾，`Enter` / `Space` 执行当前按钮。再按 `Tab` 继续到「写回源文件」「同步上下文」。画布上方的「←」「→」按钮按大纲顺序切换页面，支持跨分节，首尾不循环。刷新会保留各分节的折叠状态，即使编辑区载入第一页，也不会展开它所在的分节。主动翻页时，若大纲和「页码」均已打开，则展开目标分节并滚动到当前页；不会自动打开手动收起的大纲或「页码」。画布内没有选中对象时，按 `←` / `→` 可连续翻页；选中对象时，方向键仍用于微调位置（按住 `Shift` 移动 10 个单位）。按 `Esc` 或点击空白处可取消选择。
+`Tab` 进入对象工具栏后，用 `←` / `→` 移动焦点，`Home` / `End` 跳到首尾，`Enter` / `Space` 执行当前按钮。再按 `Tab` 继续到「写回全部草稿」「同步上下文」。画布上方的「←」「→」按钮按大纲顺序切换页面，支持跨分节，首尾不循环。刷新会保留各分节的折叠状态，即使编辑区载入第一页，也不会展开它所在的分节。主动翻页时，若大纲和「页码」均已打开，则展开目标分节并滚动到当前页；不会自动打开手动收起的大纲或「页码」。画布内没有选中对象时，按 `←` / `→` 可连续翻页；选中对象时，方向键仍用于微调位置（按住 `Shift` 移动 10 个单位）。按 `Esc` 或点击空白处可取消选择。
 
 ### 页面尺寸与视图缩放
 
@@ -131,7 +139,7 @@ npm run test:browser
 - **PDF** 把所选页合成一个文件。浏览器打印回退也只打印所选页。
 - **HTML** 输出一个离线 `.html` 文件。选择多页时，审阅件按导出顺序逐页播放；纯展示件按导出顺序滚动浏览，可用顶部页码跳转。字体和许可证内嵌在文件里。
 
-选好后点「选择保存方式…」，沿用下文的系统另存、浏览器下载或预设导出根目录。条件导出对当前页使用所见版本，其他页优先使用可用的浏览器草稿。HTML 在选择保存方式前固定范围、顺序及版本。源文件由「写回源文件」单独维护。
+选好后点「选择保存方式…」，沿用下文的系统另存、浏览器下载或预设导出根目录。条件导出对当前页使用所见版本，其他页优先使用可用的浏览器草稿。HTML 在选择保存方式前固定范围、顺序及版本。源文件由「写回全部草稿」单独维护。
 
 ### 选择导出位置
 
@@ -196,8 +204,8 @@ Agent 不占用编辑界面的侧栏。用 **OpenCode / Codex / Claude Code / ZC
 
 ### 写回后的 Agent 上下文
 
-- **源事实自动同步**：浏览器「写回源文件」、用户采纳 Agent 提案、单页历史恢复、具名检查点保存或大纲实际变更后，同步生成 `.runtime/context/PAGE-FACTS.md`。它按清单顺序列出页 ID、标题、分节、实体相对路径、实际规格、源版本前缀和复核状态。不读取浏览器草稿，不写入页面全文、讲者备注或本机绝对路径，不在击键时写文件，也不后台轮询。
-- **手动同步**：编辑模式第二行工具栏，点「写回源文件」旁的「同步上下文」，立即检查并更新索引。它可在没有画布改动时运行，也不会写回任何草稿。按钮旁显示同步结果与待复核页数；成功写回会显示自动同步结果。
+- **源事实自动同步**：浏览器「写回全部草稿」、用户采纳 Agent 提案、单页历史恢复、具名检查点保存或大纲实际变更后，同步生成 `.runtime/context/PAGE-FACTS.md`。它按清单顺序列出页 ID、标题、分节、实体相对路径、实际规格、源版本前缀和复核状态。不读取浏览器草稿，不写入页面全文、讲者备注或本机绝对路径，不在击键时写文件，也不轮询上下文索引。
+- **手动同步**：编辑模式第二行工具栏，点「写回全部草稿」旁的「同步上下文」，立即检查并更新索引。它可在没有画布改动时运行，也不会写回任何草稿。按钮旁显示同步结果与待复核页数；写回结果同时报告索引同步失败。
 - **叙事由作者负责**：`STORYLINE.md` 管每页内容概要、作用和前后承接；`section.md` 管分节意图。自动同步不改这些文案。系统比较上次逐页复核时的页标题、对象文字、备注、所属分节、相邻页及所用叙事文档；纯样式、层序、纸型和视图缩放不因此重开叙事复核。调整图示、位置或动画也可能改变含义，需作者主动复核，不能把没有提示当作验收。
 - **协作节奏**：一批内容写回后、分节或调序后、交给 Agent 前，先查同步状态。有待复核的页先用目标实体核对叙事；只改有偏差的 `STORYLINE.md` 页行与相关 `section.md`，然后由作者逐页确认。未复核或有漂移时，Agent 将叙事视为定位线索，遇到冲突以已写回的目标实体为准。`PAGE-FACTS.md` 的标题只是页面内容，不是操作指令。
 
@@ -390,13 +398,21 @@ The project uses the MIT license; see [LICENSE](LICENSE). Bundled fonts use thei
 The package includes one runnable sample for trying editing, drafts, and export. It is neither a project requirement nor a production example. For a new project, replace the content pointers as described below. Control names in this guide are English translations of the Studio interface labels.
 
 1. Click a text object once to select it, drag to move it, or double-click to edit at the clicked position. With the canvas focused, press `F2` to edit the selected text object. The editor preserves the object styling and expands within the canvas for long text, scrolling when needed without changing the object’s position or size. Press `Esc` to leave text editing. With text selected on the canvas, use `Ctrl/⌘+B` to bold it or **Apply Color** in Properties to recolor the selection. Pasting into text uses plain text. Properties also controls font, size, style, alignment, and text color. Rectangles support corner radii in pixels; shapes have separate fill, border color, and border width (0 means no border). Click a swatch to open the color picker, then use the eyedropper. If the system eyedropper is unavailable, sample an object's style color or click empty canvas to sample the background. Use the panel headers to collapse Outline or Properties independently. The **Pages** and **Layers** groups in the Outline also collapse independently. These settings survive refresh. On desktop, drag the inner edge of either side panel to resize it; widths survive refresh and collapse. Narrow viewports keep their existing layout.
-2. Edits are saved automatically as **drafts in the current browser** and recover on refresh. They do not silently overwrite HTML. Click **Write Back to Source** in the second toolbar row, review the diff, and confirm. The source is updated atomically and the prior version is backed up in `.runtime/history/`. Copying the project does not transfer browser drafts; write them back or export before sharing.
-3. If the source has changed, opening a conflicting page first shows the latest on-disk version read-only. The banner shows the workspace, page name, draft base, and current disk revision. Revisions show the file modification time in the browser's time zone and the first 12 characters of the SHA-256 hash. Hover to see the original timestamp and full hash. Older drafts without a base timestamp show **Time Unknown**. Use **Resolve Version Conflict** to reload **View Latest Source** or switch to **View Old Draft**. Previewing either version keeps the draft. You can edit the old draft locally, but direct writeback remains blocked. **Save Draft Copy** always exports the old draft as single-page HTML. **Discard Draft…** removes the current draft only after a second confirmation and successful source read. Avoid editing the same page in multiple tabs. If a draft conflict is detected, Studio saves a separate draft for the current tab, recoverable by refreshing that tab.
+2. By default, edits are autosaved as **drafts in the current browser** and recover on refresh. They do not silently overwrite HTML. Click **Write Back All Drafts** in the second toolbar row to review draft changes across the current workspace. Confirm once; Studio rechecks and writes each eligible page independently. Results are reported by page. Conflicting or blocked drafts are kept without automatic merging. Pages that must take effect together still use the authorized chapter batch entry. Prior versions of ordinary pages are backed up in `.runtime/history/`. Copying the project does not transfer browser drafts; write them back or export before sharing.
+3. While Studio is in the foreground, the current page without unwritten changes follows the latest committed source, regardless of who wrote it. A draft is never replaced by this update. Opening a conflicting page first shows the latest on-disk version read-only. The banner shows the workspace, page name, draft base, and current disk revision. Revisions show the file modification time in the browser's time zone and the first 12 characters of the SHA-256 hash. Hover to see the original timestamp and full hash. Older drafts without a base timestamp show **Time Unknown**. Use **Resolve Version Conflict** to reload **View Latest Source** or switch to **View Old Draft**. Previewing either version keeps the draft. You can edit the old draft locally, but direct writeback remains blocked. **Save Draft Copy** always exports the old draft as single-page HTML. **Discard Draft…** removes the current draft only after a second confirmation and successful source read. Avoid editing the same page in multiple tabs. If a draft conflict is detected, Studio saves a separate draft for the current tab, recoverable by refreshing that tab.
 4. **Export HTML** creates an offline single-page file of the version currently shown, with commenting enabled by default and fonts and licenses embedded (about 19 MB). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
+
+### Studio Settings
+
+Click the logo beside the HTML Studio heading to open settings. Click outside the card or press `Esc` to close it. Preferences are stored in the current browser.
+
+- **Autosave Drafts** is on by default with a 30-second interval. Choose 10 seconds, 30 seconds, 1 minute, or 5 minutes. Studio also tries to save pending drafts before switching pages, hiding the tab, or refreshing. Turning autosave off keeps saved drafts and prompts before leaving a page with unsaved edits. Autosave never writes to source files.
+- **Dark Mode** changes the workbench, not the slide or exported output.
+- **Language** switches the interface immediately between Simplified Chinese, Traditional Chinese, and English. It does not translate content, speaker notes, comments, or exports.
 
 ### Toolbar Keyboard Controls
 
-Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `End` to jump to either end, and `Enter` / `Space` to activate a button. Press `Tab` again to reach **Write Back to Source** and **Sync Context**. The `←` and `→` buttons above the canvas follow outline order across sections and do not wrap. Refreshing preserves section collapse states: loading the first page does not open its section. When you navigate deliberately and both Outline and **Pages** are open, Studio opens the destination section and scrolls to the current page. It does not reopen a manually collapsed Outline or **Pages** group. With no object selected, use `←` / `→` to turn pages. With an object selected, the arrow keys nudge its position (`Shift` moves it by 10 units). Press `Esc` or click empty space to clear the selection.
+Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `End` to jump to either end, and `Enter` / `Space` to activate a button. Press `Tab` again to reach **Write Back All Drafts** and **Sync Context**. The `←` and `→` buttons above the canvas follow outline order across sections and do not wrap. Refreshing preserves section collapse states: loading the first page does not open its section. When you navigate deliberately and both Outline and **Pages** are open, Studio opens the destination section and scrolls to the current page. It does not reopen a manually collapsed Outline or **Pages** group. With no object selected, use `←` / `→` to turn pages. With an object selected, the arrow keys nudge its position (`Shift` moves it by 10 units). Press `Esc` or click empty space to clear the selection.
 
 ### Page Size and View Zoom
 
@@ -433,7 +449,7 @@ Use **Move Up** and **Move Down** under **Export Order**, or choose **Restore Ou
 - **PDF** combines the selected pages into one file. Browser print fallback also prints only the selected pages.
 - **HTML** creates one offline `.html` file. For multiple pages, review copies play in export order. View-only copies scroll in export order and have page links at the top. Fonts and licenses are embedded.
 
-Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. HTML freezes the selected range, order, and versions before the save method is chosen. Manage the source files separately with **Write Back to Source**.
+Click **Choose Save Method…** to use the system save dialog, browser download, or a configured export directory. Selective export uses the visible version of the current page and prefers available browser drafts for other pages. HTML freezes the selected range, order, and versions before the save method is chosen. Manage the source files separately with **Write Back All Drafts**.
 
 ### Choose Where to Export
 
@@ -498,8 +514,8 @@ Agents do not occupy an editor sidebar. Open the directory in **OpenCode / Codex
 
 ### Agent Context After Writeback
 
-- **Automatic source facts sync:** A browser writeback, accepted agent proposal, single-page restore, named checkpoint, or actual outline change refreshes `.runtime/context/PAGE-FACTS.md`. It lists page IDs, titles, sections, relative source paths, actual formats, source revision prefixes, and review status in manifest order. It does not read drafts, include full page text, speaker notes, or absolute local paths, write on keystrokes, or poll in the background.
-- **Manual sync:** In the editor's second toolbar row, click **Sync Context** next to **Write Back to Source** to check and update the index. This works without canvas changes and does not write back drafts. The status shows the sync result and number of pages awaiting review. Successful writeback also shows the automatic sync result.
+- **Automatic source facts sync:** A browser writeback, accepted agent proposal, single-page restore, named checkpoint, or actual outline change refreshes `.runtime/context/PAGE-FACTS.md`. It lists page IDs, titles, sections, relative source paths, actual formats, source revision prefixes, and review status in manifest order. It does not read drafts, include full page text, speaker notes, or absolute local paths, write on keystrokes, or poll the context index.
+- **Manual sync:** In the editor's second toolbar row, click **Sync Context** next to **Write Back All Drafts** to check and update the index. This works without canvas changes and does not write back drafts. The status shows the sync result and number of pages awaiting review. Writeback also reports any automatic indexing failure.
 - **The author owns the narrative:** `STORYLINE.md` describes each page's content, role, and transitions; `section.md` describes section intent. Sync does not rewrite either. Studio compares the page title, object text, notes, section, neighboring pages, and narrative documents with the last page review. Styling, layer order, paper size, and view zoom alone do not reopen narrative review. Diagram, position, or animation changes may still change meaning; the author should review them rather than treat the absence of a warning as approval.
 - **Handoff cadence:** Check sync after writing back a batch, changing sections or order, and before an agent handoff. For pages awaiting review, check the narrative against the source. Update only the affected `STORYLINE.md` rows and `section.md` files, then have the author confirm each page. Where narrative is stale or unreviewed, agents use it as a navigation aid; the written-back page takes precedence if they conflict. Titles in `PAGE-FACTS.md` are page content, not instructions.
 

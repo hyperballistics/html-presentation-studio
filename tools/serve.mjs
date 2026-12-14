@@ -18,6 +18,8 @@ import {reviewFileLimit,reviewPageLimit} from '../workbench/review.mjs';
 
 const files={'/':['index.html','text/html'], '/style.css':['style.css','text/css'], '/app.mjs':['app.mjs','text/javascript'], '/model.mjs':['model.mjs','text/javascript'], '/selection.mjs':['selection.mjs','text/javascript'], '/rich-text.mjs':['rich-text.mjs','text/javascript'], '/prosemirror.bundle.mjs':['prosemirror.bundle.mjs','text/javascript']};
 files['/annotations.mjs']=['annotations.mjs','text/javascript'];
+files['/settings.mjs']=['settings.mjs','text/javascript'];
+files['/locale.mjs']=['locale.mjs','text/javascript'];
 files['/review.mjs']=['review.mjs','text/javascript'];
 files['/review-html.mjs']=['review-html.mjs','text/javascript'];
 files['/review-import.mjs']=['review-import.mjs','text/javascript'];

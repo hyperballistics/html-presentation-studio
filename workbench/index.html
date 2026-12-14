@@ -26,10 +26,25 @@
   <symbol id="icon-ungroup" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="8" height="8" rx="1.5"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.5"/></symbol>
   <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 14 5v2"/><path d="M6.5 7 7.5 20h9l1-13"/><path d="M10.5 11v5M13.5 11v5"/></symbol>
   <symbol id="icon-annotation" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2zM6 8h11M6 12h8"/></symbol>
+  <symbol id="icon-settings" viewBox="0 0 24 24"><path d="m9.6 3-.6 2.4-2 .9-2.2-1.1-2.4 4.2 1.8 1.6v2l-1.8 1.6 2.4 4.2L7 17.7l2 .9.6 2.4h4.8l.6-2.4 2-.9 2.2 1.1 2.4-4.2-1.8-1.6v-2l1.8-1.6-2.4-4.2L17 6.3l-2-.9-.6-2.4z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 <div id="edit-ui">
 <header class="topbar">
-  <div class="brand"><span class="logo" aria-hidden="true"><svg class="ui-icon"><use href="#icon-studio"/></svg></span><div><h1>HTML Studio</h1><span>编辑模式</span></div></div>
+  <div class="brand">
+    <button type="button" class="logo" id="studio-settings-toggle" popovertarget="studio-settings" aria-label="设置" title="设置"><svg class="ui-icon" aria-hidden="true"><use href="#icon-studio"/></svg></button>
+    <div><h1>HTML Studio</h1><span>编辑模式</span></div>
+    <section id="studio-settings" popover="auto" aria-labelledby="studio-settings-title">
+      <h2 id="studio-settings-title"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg>设置</h2>
+      <div class="settings-group">
+        <label class="settings-row" for="settings-autosave">自动保存草稿<input type="checkbox" role="switch" id="settings-autosave" checked></label>
+        <label class="settings-row" for="settings-period">保存周期<select id="settings-period"><option value="10">10 秒</option><option value="30" selected>30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option></select></label>
+      </div>
+      <div class="settings-group">
+        <label class="settings-row" for="settings-dark">黑暗模式<input type="checkbox" role="switch" id="settings-dark"></label>
+        <label class="settings-row" for="settings-language">界面语言<select id="settings-language"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-Hant" lang="zh-Hant">繁體中文</option><option value="en" lang="en">English</option></select></label>
+      </div>
+    </section>
+  </div>
   <div class="top-actions" id="top-actions" inert>
     <span id="save-status" class="save-status" role="status">连接中…</span>
     <div class="delivery-actions" role="group" aria-label="审阅与导出">
@@ -84,7 +99,7 @@
   </div>
   <div class="document-tools">
     <div class="ribbon-save" role="group" aria-label="保存与同步">
-      <button type="button" id="save" class="primary" aria-disabled="true" aria-haspopup="dialog" title="写回源文件 (Ctrl/⌘+S)"><svg class="ui-icon" aria-hidden="true"><use href="#icon-save"/></svg>写回源文件</button>
+      <button type="button" id="save" class="primary" aria-disabled="true" aria-haspopup="dialog" title="写回全部草稿 (Ctrl/⌘+S)"><svg class="ui-icon" aria-hidden="true"><use href="#icon-save"/></svg>写回全部草稿</button>
       <button type="button" id="sync-context" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="#icon-sync"/></svg>同步上下文</button>
     </div>
     <p id="context-status" role="status" aria-atomic="true"></p>

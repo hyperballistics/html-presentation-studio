@@ -14,6 +14,7 @@
 | [`annotations.mjs`](annotations.mjs) | 管理当前页的批注面板、对象定位、回复与状态筛选，不修改页模型。 |
 | [`app.mjs`](app.mjs) | 管理浏览器端编辑、草稿、审阅、写回和导出交互。 |
 | [`index.html`](index.html) | 定义工作台界面结构、控件和对话框。 |
+| [`locale.mjs`](locale.mjs) | 提供简中、繁中和英文界面词条，不读取或翻译课件内容。 |
 | [`model.mjs`](model.mjs) | 定义演示模型、规格与主题，校验内容并生成 HTML 和 PDF 渲染源。 |
 | [`review.mjs`](review.mjs) | 冻结导出模型并生成逐页模型快照指纹（不是投影 HTML 指纹）；校验和提取版本化审阅交换数据。 |
 | [`review-html.mjs`](review-html.mjs) | 生成独立审阅 HTML 与离线批注运行时，不改写实体渲染。 |
@@ -22,6 +23,7 @@
 | [`prosemirror.bundle.mjs`](prosemirror.bundle.mjs) | 本地加载的 ProseMirror 模块，由 `npm run build:editor` 生成。 |
 | [`prosemirror-LICENSES.txt`](prosemirror-LICENSES.txt) | 随生成模块分发的第三方许可与版权声明。 |
 | [`selection.mjs`](selection.mjs) | 计算框选、选区边界、批量变换和页面适配。 |
+| [`settings.mjs`](settings.mjs) | 管理 Logo 设置卡片及浏览器本地偏好。 |
 | [`style.css`](style.css) | 定义工具栏、面板、画布、审阅和响应式布局样式。 |
 
 ## 维护边界

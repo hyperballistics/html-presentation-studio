@@ -26,7 +26,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.STUDIO_TEST_CHROMIUM||undefined});});
 after(async()=>{await browser?.close();});
 
-function regression(name,run,{extraSection=[],setup,exportDirectory=false}={}){
+function regression(name,run,{extraSection=[],setup,exportDirectory=false,liveAutosave=false}={}){
   test(name,{timeout:60_000},async()=>{
     const root=await mkdtemp(join(tmpdir(),'html-studio-browser-'));
     const contexts=[], errors=[];
@@ -60,6 +60,12 @@ function regression(name,run,{extraSection=[],setup,exportDirectory=false}={}){
         await context.tracing.start({screenshots:true,snapshots:true});
         const page=await context.newPage();
         page.on('pageerror',e=>errors.push(e.message));
+        // Existing editing regressions inspect persisted bytes immediately; cadence is tested with
+        // real scheduling and Playwright's clock in the settings regressions.
+        if(!liveAutosave)await page.addInitScript(()=>{
+          const schedule=window.setTimeout.bind(window);
+          window.setTimeout=(fn,delay,...args)=>fn?.name==='saveScheduledDraft'?queueMicrotask(fn):schedule(fn,delay,...args);
+        });
         await page.goto(`http://127.0.0.1:${server.address().port}`);
         await page.locator(`[data-page="${first}"][aria-current="page"]`).waitFor();
         await page.locator('#save-status').getByText('与源文件一致').waitFor();
@@ -103,6 +109,95 @@ async function go(page,id){
 async function drag(page,from,to){
   await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(...to,{steps:8});
 }
+
+regression('studio-settings-logo-theme-and-languages',async({open})=>{
+  const page=await open(), logo=el(page,'studio-settings-toggle'), settings=el(page,'studio-settings');
+  const stage=el(page,'slide'), panel=el(page,'right-panel-title');
+  const background=node=>node.evaluate(e=>getComputedStyle(e).backgroundColor);
+  const slideColor=await background(stage), light=await background(page.locator('.topbar'));
+  await logo.focus();await page.keyboard.press('Enter');
+  assert.equal(await settings.isVisible(),true);
+  await el(page,'settings-dark').check();
+  assert.notEqual(await background(page.locator('.topbar')),light);
+  assert.equal(await background(stage),slideColor);
+  await el(page,'settings-language').selectOption('zh-Hant');
+  assert.equal(await page.locator('html').getAttribute('lang'),'zh-Hant');
+  assert.equal(await panel.textContent(),'屬性');
+  await el(page,'settings-language').selectOption('en');
+  assert.equal(await panel.textContent(),'Properties');
+  assert.equal((await el(page,'select-export').textContent()).trim(),'Selective Export');
+  assert.equal(await el(page,'save-status').textContent(),'Matches source');
+  assert.equal(await el(page,'page-title').textContent(),source.title);
+  assert.match(await el(page,'insert-line-style').locator('option').first().textContent(),/Straight Line/);
+  await page.setViewportSize({width:375,height:812});
+  const bounds=await settings.boundingBox();
+  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=375&&bounds.y+bounds.height<=812);
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth),375);
+  if(process.env.STUDIO_SETTINGS_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_SETTINGS_SCREENSHOT.replace(/\.png$/,'-mobile.png')});
+  await page.setViewportSize({width:1440,height:900});
+  await page.keyboard.press('Escape');
+  assert.equal(await settings.isVisible(),false);
+  await logo.click();await page.locator('.brand h1').click();
+  assert.equal(await settings.isVisible(),false);
+  await page.reload();
+  await el(page,'save-status').getByText('Matches source',{exact:true}).waitFor();
+  await logo.click();
+  assert.equal(await el(page,'settings-dark').isChecked(),true);
+  assert.equal(await el(page,'settings-language').inputValue(),'en');
+  await el(page,'settings-language').selectOption('zh-CN');
+  assert.equal(await panel.textContent(),'属性');
+  if(process.env.STUDIO_SETTINGS_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_SETTINGS_SCREENSHOT});
+},{liveAutosave:true});
+
+regression('studio-settings-autosave-timing-and-disabled-guard',async({root,open})=>{
+  const page=await open(), sourceBytes=await saved(root,first);
+  await page.clock.install();
+  const logo=el(page,'studio-settings-toggle'), period=el(page,'settings-period'), enabled=el(page,'settings-autosave');
+  await logo.click();
+  assert.equal(await period.inputValue(),'30');
+  await period.selectOption('10');await page.keyboard.press('Escape');
+  await page.locator('.notes summary').click();
+  const field=el(page,'notes');
+  await field.fill('定时草稿');
+  assert.equal(await draft(page,first),undefined);
+  await page.clock.fastForward(10_000);
+  assert.equal((await draft(page,first)).notes,'定时草稿');
+  await field.fill('换页前保存');
+  await el(page,'edit-next-page').click();
+  await page.locator(`[data-page="${second}"][aria-current="page"]`).waitFor();
+  assert.equal((await draft(page,first)).notes,'换页前保存');
+  await go(page,first);
+  await field.fill('刷新前保存');await page.reload();
+  await waitStatus(page,'草稿已自动保存');
+  await page.locator('.notes summary').click();
+  assert.equal(await field.inputValue(),'刷新前保存');
+  await logo.click();await enabled.uncheck();
+  assert.equal(await period.isDisabled(),true);
+  await page.keyboard.press('Escape');await field.fill('未保存修改');
+  await page.clock.fastForward(310_000);
+  assert.equal((await draft(page,first)).notes,'刷新前保存');
+  page.once('dialog',d=>d.dismiss());
+  await el(page,'edit-next-page').click();
+  assert.equal(await el(page,'page-title').textContent(),source.title);
+  assert.equal(await field.inputValue(),'未保存修改');
+  page.once('dialog',d=>d.accept());
+  await el(page,'edit-next-page').click();
+  await page.locator(`[data-page="${second}"][aria-current="page"]`).waitFor();
+  await go(page,first);
+  assert.equal(await field.inputValue(),'刷新前保存');
+  assert.equal(await saved(root,first),sourceBytes);
+  await page.reload();await logo.click();
+  assert.equal(await enabled.isChecked(),false);
+  assert.equal(await period.inputValue(),'10');
+  await page.keyboard.press('Escape');
+  await page.locator('.notes summary').click();await field.fill('重新开启后保存');
+  await logo.click();await enabled.check();await period.selectOption('300');await page.keyboard.press('Escape');
+  await page.clock.fastForward(30_000);
+  assert.equal((await draft(page,first)).notes,'刷新前保存');
+  await page.clock.fastForward(270_000);
+  assert.equal((await draft(page,first)).notes,'重新开启后保存');
+  assert.equal(await saved(root,first),sourceBytes);
+},{liveAutosave:true});
 
 regression('annotation-toolbar-toggle-preserves-selection-and-unposted-text',async({open})=>{
   const page=await open(), toggle=el(page,'toggle-annotations');
@@ -709,8 +804,8 @@ regression('chapter-scoped-writebacks',async({open})=>{
   const page=await open();
   await notes(page,'受控章的草稿');
   await review(page);
-  await el(page,'approve').click();
-  await el(page,'dialog-status').getByText('请先在「任务与审阅」输入任务编号和制作凭据。',{exact:true}).waitFor();
+  assert.equal(await el(page,'approve').isDisabled(),true);
+  assert.match(await el(page,'diff').textContent(),/请先在「任务与审阅」输入任务编号和制作凭据。/);
   await el(page,'cancel-review').click();
   await el(page,'sop-open').click();
   await el(page,'sop-batch').locator('option[value="controlled"]').waitFor({state:'attached'});
@@ -769,6 +864,91 @@ regression('sop-narrative-and-related-review',async({open})=>{
     tasks:{factory:{batch:'controlled',credential:revision('fixture-only-browser-credential'),pages:{[first]:{$page:['notes']}}}}}));
 }});
 
+regression('batch-writeback-from-clean-page-and-cancel',async({root,open})=>{
+  const page=await open();
+  await notes(page,'第一页草稿');
+  await go(page,second);await notes(page,'第二页草稿');
+  await go(page,ordinaryPage.id);await waitStatus(page,'与源文件一致');
+  await review(page);
+  assert.match(await el(page,'diff').textContent(),/第一页草稿[\s\S]*第二页草稿/);
+  await el(page,'cancel-review').click();
+  assert.equal(await saved(root,first),renderHTML(source));
+  assert.equal(await saved(root,second),renderHTML(target));
+  await review(page);
+  assert.equal(await el(page,'approve').textContent(),'确认写回 2 页');
+  await el(page,'approve').click();
+  await page.locator('#review-dialog[open]').waitFor({state:'hidden'});
+  assert.equal(readHTML(await saved(root,first),first).notes,'第一页草稿');
+  assert.equal(readHTML(await saved(root,second),second).notes,'第二页草稿');
+  assert.equal(await draft(page,first),undefined);
+  assert.equal(await draft(page,second),undefined);
+  assert.equal(await el(page,'context-status').textContent(),'已写回 2 / 2 页');
+},{extraSection:[ordinaryPage]});
+
+regression('batch-writeback-skips-known-conflict-and-continues-after-late-conflict',async({root,open})=>{
+  const page=await open();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await notes(page,'第一页待处理');await go(page,second);
+  await notes(page,'第二页待处理');await go(page,ordinaryPage.id);
+  await notes(page,'第三页可写回');
+  const externalFirst=renderHTML({...source,notes:'Agent 已写回第一页'});
+  const externalSecond=renderHTML({...target,notes:'Agent 已写回第二页'});
+  await writeFile(join(root,pageFile(first)),externalFirst);
+  await review(page);
+  assert.match(await el(page,'diff').textContent(),/p01-browser.*源版本已更新，草稿保留/);
+  assert.equal(await el(page,'approve').textContent(),'确认写回 2 页');
+  if(process.env.STUDIO_BATCH_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_BATCH_SCREENSHOT,animations:'disabled'});
+  await writeFile(join(root,pageFile(second)),externalSecond);
+  await el(page,'approve').click();
+  await el(page,'review-title').getByText('已写回 1 / 3 页',{exact:true}).waitFor();
+  assert.match(await el(page,'diff').textContent(),/p02-browser.*源版本已更新，草稿保留/);
+  assert.match(await el(page,'diff').textContent(),/p03-ordinary.*已写回/);
+  if(process.env.STUDIO_BATCH_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_BATCH_SCREENSHOT.replace(/\.png$/,'-result.png')});
+  assert.equal(await saved(root,first),externalFirst);
+  assert.equal(await saved(root,second),externalSecond);
+  assert.equal((await draft(page,first)).notes,'第一页待处理');
+  assert.equal((await draft(page,second)).notes,'第二页待处理');
+  assert.equal(await draft(page,ordinaryPage.id),undefined);
+  await el(page,'cancel-review').click();
+  await go(page,first);await waitStatus(page,'版本冲突 · 草稿保留');
+},{extraSection:[ordinaryPage]});
+
+regression('batch-writeback-keeps-a-draft-changed-after-review',async({root,open})=>{
+  const page=await open();
+  await notes(page,'准备写回');
+  await go(page,second);
+  await review(page);
+  // Simulate a newer local draft saved by another tab before confirmation.
+  await page.evaluate(id=>{
+    const key=Object.keys(localStorage).find(key=>key.startsWith('html-studio:v1:')&&key.endsWith(':'+id));
+    const entry=JSON.parse(localStorage.getItem(key));
+    entry.model.notes='另一标签页刚保存的版本';
+    localStorage.setItem(key,JSON.stringify(entry));
+  },first);
+  await el(page,'approve').click();
+  await el(page,'review-title').getByText('已写回 0 / 1 页',{exact:true}).waitFor();
+  assert.match(await el(page,'diff').textContent(),/草稿在确认后变化，未写回/);
+  assert.equal((await draft(page,first)).notes,'另一标签页刚保存的版本');
+  assert.equal(await saved(root,first),renderHTML(source));
+});
+
+regression('clean-page-follows-source-but-dirty-page-does-not',async({root,open})=>{
+  const page=await open();
+  const version=renderHTML({...source,title:'Agent 更新的页面'});
+  await writeFile(join(root,pageFile(first)),version);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await el(page,'page-title').getByText('Agent 更新的页面',{exact:true}).waitFor();
+  await notes(page,'我的草稿');
+  const latest=renderHTML({...source,title:'Agent 又更新了页面'});
+  await writeFile(join(root,pageFile(first)),latest);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await review(page);
+  assert.match(await el(page,'diff').textContent(),/源版本已更新，草稿保留/);
+  assert.equal(await el(page,'approve').isDisabled(),true);
+  assert.equal((await draft(page,first)).notes,'我的草稿');
+  assert.equal(await saved(root,first),latest);
+});
+
 regression('writeback-conflict',async({root,open})=>{
   const page=await open(), other=await open();
   const localBytes=()=>page.evaluate(id=>Object.entries(localStorage).find(([key])=>
@@ -791,7 +971,7 @@ regression('writeback-conflict',async({root,open})=>{
     assert.equal(await el(page,'notes').inputValue(),'获准写回的新版本');
     assert.equal(await el(page,'notes').evaluate(node=>node.readOnly),true);
     assert.equal(await el(page,'edit-tools').evaluate(node=>node.inert),true);
-    assert.equal(await el(page,'save').getAttribute('aria-disabled'),'true');
+    assert.equal(await el(page,'save').getAttribute('aria-disabled'),'false');
   };
   await assertSource();
   await page.reload();await waitStatus(page,'版本冲突 · 草稿保留');await assertSource();
