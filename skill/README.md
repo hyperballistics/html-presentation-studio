@@ -31,11 +31,15 @@
 
 [协作 SOP](references/sop/README.md)定义目标工作区、工单与 Skill 的优先级。章工单定授权上限，批次任务包按阶段给执行范围；逐页稿和 Studio 实际页面分别实做、分别确认，只维护各自当前产物。复审只抽取当前门禁卡；八条走查只供另行发起的校准，输入和答案均不进生产读集，也不证明 Harness 的权限约束或 Studio 的正式批次写入能力。同一发行的工作区与安装版包含同一套参考，既有工作区仍以其入口所指版本为准。播放、导出、纯排版和单对象交接保持原最小读集。
 
-## Elite 文案预加载与依赖
+## 中文文案指引与依赖
 
 Studio Skill 入口内置简短的 Elite 写作基线；涉及高管、决策者或客户的中文演示文案时，动笔或审校前再读随包的 [Elite 完整演示指引](references/elite-business-style.template.md)。纯排版、播放、导出及维护不读完整指引。未安装 Studio Skill 的 Agent 可从工作区 `AGENTS.md` 路由到同一指引。
 
 独立 `$elite-business-style` 与 Studio 随包版共享[通用写作原则](references/elite/core.md)、演示指引和按需读取的商务与 CEO 采访参考。两边各自通过入口按场景加载，安装包内带齐引用。`$training-slide-copy` 管课程内容与契约，Elite 管表达，Studio 管页面实现、审批写回与交付。共享内容维护在本目录，独立版可保留本机专用素材。
+
+制作或复审商业计划、产品方案或合作汇报时，按需读[商业演示制作与复审](references/business-deck-production.template.md)，不把布局、动画和复审细则加载到纯文案任务中。
+
+润色或审校已有中文演示文案、讲者备注时，按需读[随包 Humanizer-zh 指引](references/humanizer-zh/README.md)。工作区与安装版均附原文和 MIT 许可证，可独立使用。审校只给意见，改稿仍按工作区的授权与写回流程。
 
 ## 构建流程
 
@@ -46,12 +50,13 @@ html-presentation-studio/
 ├── agents/openai.yaml
 ├── references/*.md
 ├── references/elite/*.md
+├── references/humanizer-zh/
 ├── references/sop/*.md
 └── assets/html-presentation-studio-template/
 ```
 
 1. 创建上述目录。
-2. 将本目录中的模板文件复制到对应位置并去掉 `.template` 后缀。原样复制 `references/elite/` 和 `references/sop/`，使相对链接在源码与安装版中都能解析。
+2. 将本目录中的模板文件复制到对应位置并去掉 `.template` 后缀。原样复制 `references/elite/`、`references/humanizer-zh/` 和 `references/sop/`，使相对链接在源码与安装版中都能解析。
 3. 从干净的 HTML Studio 发行文件生成 `assets/html-presentation-studio-template/`。排除 `.runtime/`、`.agent-state/`、`dist/`、`.DS_Store`、导出件和本机状态。
 4. 保留字体与许可证、`templates/` 初始化样板、工具与工作台源码。保留已预构建的 ProseMirror 模块、适配器和许可文件，以及供维护者重建的构建脚本。Skill 资产另从同版源码补齐 `package-lock.json`；不要假定 `npm pack` 会带上锁文件。
 5. 校验 Skill frontmatter、`openai.yaml` 和相对路径。

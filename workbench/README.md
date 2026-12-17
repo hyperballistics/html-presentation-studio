@@ -29,3 +29,8 @@
 ## 维护边界
 
 按[项目说明](../README.md)用 `npm start` 启动，视觉改动遵循[设计标准](../agents/design.md)并进行浏览器验收。
+
+### 图片效果与列表的选型
+
+- [PowerPoint 的形状裁剪](https://support.microsoft.com/en-us/office/graphics-visuals/crop-a-picture-to-fit-in-a-shape)把形状和裁剪内容分开；[Canva 的图片效果](https://www.canva.com/features/photo-effects/)把调整放在所选图片上。Studio 把少量有界参数写入页模型，复用 CSS `filter` 和 `clip-path`，编辑、缩略图、放映和导出走同一投影。[Konva 图片滤镜](https://konvajs.org/docs/filters/Multiple_Filters.html)适合已有 Canvas 场景，但需引入场景层和滤镜缓存，不用于本轮 DOM 工作台。
+- [Google Docs / Slides 的列表](https://support.google.com/docs/answer/3300615?hl=en)以段落为单位，编号不等同于可编辑正文。继续复用随包的 ProseMirror 选区、输入和装饰，单级结构用 UTF-16 行首偏移与文字范围共存，静态内容渲染为原生 `ol`/`ul`。评估过 [prosemirror-schema-list](https://prosemirror.net/docs/ref/#schema-list)：以后若需要多层列表，可评估迁移到块级文档；当前不引入第二套节点树和序列化。

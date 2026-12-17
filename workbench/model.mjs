@@ -62,7 +62,7 @@ export function isSourceURL(value) {
 }
 // Only bounded offline raster data, with an explicit MIME and matching file signature.
 const rasterImageCSS='display:block;width:100%;height:100%;object-fit:contain;object-position:right center;pointer-events:none';
-export const rasterDataLimit=256_000, pageBodyLimit=800_000;
+export const rasterDataLimit=256_000, pageBodyLimit=66_000_000;
 export function isRasterImage(value) {
   if(typeof value!=='string'||value.length>rasterDataLimit)return false;
   const m=/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/u.exec(value);
@@ -70,7 +70,7 @@ export function isRasterImage(value) {
   return m[1]==='png'?m[2].startsWith('iVBORw0KGgo'):m[2].startsWith('/9j/');
 }
 const propKeys = o => o.type==='arrow'?arrowFields:[...boxFields,...Object.keys(borderDefaults)];
-const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights']:o.type==='rect'?['image','crop','imageFit']:[])];
+const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights','textList']:o.type==='rect'?['image','crop','imageFit','imageEffects']:[])];
 const idPattern = /^[a-z][a-z0-9-]{0,59}$/;
 export const isHexColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const plain = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -116,9 +116,38 @@ export function textRangeIsBold(object,start,end) {
 export function setTextBold(object,start,end,bold) {
   return setTextRange(object,'textWeights',start,end,bold===object.bold?null:bold);
 }
+export const textListModes=['bullet','number','soft'];
+export function textLines(object) {
+  const lines=[];
+  let start=0;
+  for(const separator of object.text.matchAll(/\r\n|[\r\n]/g)){
+    const end=separator.index;
+    lines.push({start,end,separator:separator[0]});
+    start=end+separator[0].length;
+  }
+  lines.push({start,end:object.text.length,separator:''});
+  const modes=new Map((object.textList??[]).map(({at,mode})=>[at,mode]));
+  return lines.map(line=>({...line,mode:modes.get(line.start)??''}));
+}
+export function textListScope(object,start,end) {
+  const lines=textLines(object);
+  let first=lines.findLastIndex(line=>line.start<=start);
+  while(first>0&&lines[first].mode==='soft')first--;
+  const last=end>start?lines.findLastIndex(line=>line.start<end):first;
+  return {lines,first,last};
+}
+export function setTextList(object,start,end,mode) {
+  const {lines,first,last}=textListScope(object,start,end);
+  const next={...object};
+  const list=lines.flatMap((line,i)=>{
+    const value=i>=first&&i<=last&&line.mode!=='soft'?mode:line.mode;
+    return value?[{at:line.start,mode:value}]:[];
+  });
+  return withList(next,'textList',list);
+}
 export function replaceObjectText(object,value) {
   const next={...object,text:value};
-  if((!object.textColors&&!object.textWeights)||typeof value!=='string'||value===object.text)return next;
+  if((!object.textColors&&!object.textWeights&&!object.textList)||typeof value!=='string'||value===object.text)return next;
   const previous=object.text;
   let start=0, oldEnd=previous.length, newEnd=value.length;
   while(start<oldEnd&&start<newEnd&&previous[start]===value[start])start++;
@@ -130,6 +159,16 @@ export function replaceObjectText(object,value) {
     const insideRun=start>0&&oldEnd<values.length&&values.slice(start-1,oldEnd+1).every(value=>value===values[start]);
     withTextRanges(next,key,[...values.slice(0,start),...Array(newEnd-start).fill(insideRun?values[start]:null),...values.slice(oldEnd)]);
   }
+  if(object.textList){
+    const oldLines=textLines(object), byStart=new Map(oldLines.map(line=>[line.start,line.mode]));
+    const inherited=oldLines.findLast(line=>line.start<=start)?.mode;
+    withList(next,'textList',textLines(next).flatMap(({start:at})=>{
+      const suffix=at>=newEnd?at+oldEnd-newEnd:-1;
+      const previousAt=at<start?at:byStart.has(suffix)?suffix:at===start?at:-1;
+      const mode=byStart.get(previousAt)??(inherited==='soft'?'':inherited);
+      return mode&&(at!==0||mode!=='soft')?[{at,mode}]:[];
+    }));
+  }
   return next;
 }
 export function textStyleSegments(object) {
@@ -138,6 +177,38 @@ export function textStyleSegments(object) {
   for(const key of Object.keys(textRangeFields))for(const {start,end} of object[key]??[]){boundaries.add(start);boundaries.add(end);}
   const offsets=[...boundaries].sort((a,b)=>a-b);
   return offsets.slice(0,-1).map((start,i)=>({text:object.text.slice(start,offsets[i+1]),color:colors[start],bold:weights[start]}));
+}
+
+// One safe projection for the editor canvas, offline HTML and PDF.
+function styledText(object) {
+  return textStyleSegments(object).map(({text,color,bold})=>{
+    const style=[color&&`color:${color}`,bold!==null&&`font-weight:${bold?'700':'400'}`].filter(Boolean).join(';');
+    return style?`<span style="${style}">${escape(text)}</span>`:escape(text);
+  }).join('');
+}
+export function renderTextList(object,edit=false) {
+  const lines=textLines(object);
+  const blocks=[];
+  for(const {start,end,mode} of lines){
+    const slice=(list)=>list?.filter(range=>range.end>start&&range.start<end).map(range=>
+      ({...range,start:Math.max(range.start,start)-start,end:Math.min(range.end,end)-start}));
+    const styled=styledText({text:object.text.slice(start,end),textColors:slice(object.textColors),textWeights:slice(object.textWeights)})||'<br>';
+    const content=edit?`<span data-line-offset="${start}">${styled}</span>`:styled;
+    if(mode==='soft'&&blocks.length)blocks.at(-1).content+='<br>'+content;
+    else blocks.push({mode,content});
+  }
+  let html='', last='';
+  const tag=mode=>mode==='number'?'ol':'ul';
+  for(const {mode,content} of blocks){
+    const kind=mode==='number'||mode==='bullet'?mode:'';
+    if(kind!==last){
+      if(last)html+=`</${tag(last)}>`;
+      if(kind)html+=`<${tag(kind)} style="margin:0;padding-inline-start:${kind==='number'?'2.2':'1.4'}em">`;
+      last=kind;
+    }
+    html+=kind?`<li>${content}</li>`:`<div>${content}</div>`;
+  }
+  return html+(last?`</${tag(last)}>`:'');
 }
 
 export const transitions = Object.freeze(['fade','slide','zoom']);
@@ -224,9 +295,24 @@ export function validate(model, pageId = model?.id) {
         return true;
       }),`${o.id} 的局部文字${field==='color'?'颜色':'字重'}无效。`);
     }
+    if(Object.hasOwn(o,'textList')){
+      const starts=new Set(textLines({text:o.text}).map(line=>line.start));
+      let previous=-1;
+      req(Array.isArray(o.textList)&&o.textList.length>0&&o.textList.length<=starts.size&&o.textList.every(entry=>{
+        if(!exact(entry,['at','mode'])||!starts.has(entry.at)||entry.at<=previous||
+          !textListModes.includes(entry.mode)||entry.at===0&&entry.mode==='soft')return false;
+        previous=entry.at;return true;
+      }),`${o.id} 的文字列表无效。`);
+    }
     req(!Object.hasOwn(o,'href')||o.href===''||(isSourceURL(o.href)&&o.text.trim().length>0), `${o.id} 的来源链接须使用有效 HTTPS 地址和可见文字。`);
     req(!Object.hasOwn(o,'image')||(isRasterImage(o.image)&&o.text.trim().length>0), `${o.id} 的图片须为带替代文本的本地 PNG/JPEG（数据不超过 256000 字符）。`);
     req(!Object.hasOwn(o,'imageFit')||(o.image&&o.imageFit==='stretch'), `${o.id} 的图片缩放模式无效。`);
+    if(Object.hasOwn(o,'imageEffects')){
+      const effects=o.imageEffects;
+      req(o.image&&plain(effects)&&Object.keys(effects).length>0&&Object.entries(effects).every(([key,value])=>
+        key==='mask'?imageMasks.includes(value):Object.hasOwn(imageAdjustments,key)&&
+        bounded(value,imageAdjustments[key].min,imageAdjustments[key].max)),`${o.id} 的图片效果无效。`);
+    }
     if(Object.hasOwn(o,'crop')){
       const c=o.crop;
       req(o.image&&exact(c,['x','y','w','h','sourceW','sourceH'])&&bounded(c.sourceW,1,32768)&&bounded(c.sourceH,1,32768)&&
@@ -249,9 +335,9 @@ export function proposalFor(model, proposal, task) {
   req(object && Object.keys(edit.set).every(k=>propKeys(object).includes(k)), '提案越界或包含未知字段。');
   const diff = Object.entries(edit.set).filter(([k,v])=>JSON.stringify(object[k])!==JSON.stringify(v)).map(([k,v])=>[k,object[k],v]);
   req(diff.length, '提案没有产生变更。');
-  if(Object.hasOwn(edit.set,'text')&&(object.textColors||object.textWeights)){
+  if(Object.hasOwn(edit.set,'text')&&(object.textColors||object.textWeights||object.textList)){
     const updated=replaceObjectText(object,edit.set.text);
-    for(const key of Object.keys(textRangeFields))if(!Object.hasOwn(updated,key))delete object[key];
+    for(const key of [...Object.keys(textRangeFields),'textList'])if(!Object.hasOwn(updated,key))delete object[key];
     Object.assign(object,updated);
   }
   Object.assign(object,edit.set);
@@ -324,13 +410,37 @@ export const sourceLinkCSS = '.source-link{color:inherit;text-decoration:underli
 export const objectCSS = 'position:absolute;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;';
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const cropBoxCSS='width:100%;height:100%;container-type:size;display:grid;place-items:center end;pointer-events:none';
+const maskPaths={ellipse:'ellipse(50% 50%)',rounded:'inset(0 round 12%)',diamond:'polygon(50% 0,100% 50%,50% 100%,0 50%)'};
+export const imageMasks=Object.keys(maskPaths);
+export const imageAdjustments={
+  transparency:{min:0,max:100,initial:0},
+  brightness:{min:0,max:200,initial:100},
+  contrast:{min:0,max:200,initial:100},
+  saturation:{min:0,max:200,initial:100},
+  blur:{min:0,max:24,initial:0},
+};
+function pictureFilter(effects) {
+  const parts=[];
+  for(const [key,fn] of [['brightness','brightness'],['contrast','contrast'],['saturation','saturate'],['blur','blur'],['transparency','opacity']]){
+    const value=effects?.[key];
+    if(value===undefined||value===imageAdjustments[key].initial)continue;
+    parts.push(`${fn}(${key==='blur'?`${value}px`:key==='transparency'?`${100-value}%`:`${value}%`})`);
+  }
+  return parts.length?`;filter:${parts.join(' ')}`:'';
+}
 export function rasterPictureStyles(o) {
   const stretch=o.imageFit==='stretch';
-  if(!o.crop)return {image:stretch?rasterImageCSS.replace('object-fit:contain','object-fit:fill'):rasterImageCSS};
+  const filter=pictureFilter(o.imageEffects);
+  const mask=o.imageEffects?.mask? `;clip-path:${maskPaths[o.imageEffects.mask]}`:'';
+  if(!o.crop){
+    const fit=stretch?'fill':mask?'cover':'contain';
+    return {image:rasterImageCSS.replace('object-fit:contain',`object-fit:${fit}`)+
+      (mask&&!stretch?';object-position:center':'')+filter+mask};
+  }
   const {x,y,w,h,sourceW,sourceH}=o.crop;
   return {
-    frame:`position:relative;overflow:hidden;${stretch?'width:100%;height:100%':`aspect-ratio:${w}/${h};width:min(100%,${100*w/h}cqh)`}`,
-    image:`position:absolute;display:block;max-width:none;width:${100*sourceW/w}%;height:${100*sourceH/h}%;left:${-100*x/w}%;top:${-100*y/h}%`,
+    frame:`position:relative;overflow:hidden;${stretch?'width:100%;height:100%':`aspect-ratio:${w}/${h};width:min(100%,${100*w/h}cqh)`}${mask}`,
+    image:`position:absolute;display:block;max-width:none;width:${100*sourceW/w}%;height:${100*sourceH/h}%;left:${-100*x/w}%;top:${-100*y/h}%${filter}`,
   };
 }
 function renderRaster(o,alt) {
@@ -360,10 +470,7 @@ export function renderSlide(model) {
     }
     const styles = Object.entries(objectStyle(o)).map(([k,v])=>`${k.replace(/[A-Z]/g,l=>'-'+l.toLowerCase())}:${v}`).join(';');
     const content=escape(o.text);
-    const styled=o.textColors||o.textWeights?textStyleSegments(o).map(({text,color,bold})=>{
-      const style=[color&&`color:${color}`,bold!==null&&`font-weight:${bold?'700':'400'}`].filter(Boolean).join(';');
-      return style?`<span style="${style}">${escape(text)}</span>`:escape(text);
-    }).join(''):content;
+    const styled=o.textList?renderTextList(o):o.textColors||o.textWeights?styledText(o):content;
     return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${o.image?renderRaster(o,content):o.href?`<a class="source-link" href="${escape(o.href)}" target="_blank" rel="noopener noreferrer" aria-label="${content}（新标签页打开）" title="新标签页打开">${styled}</a>`:styled}</div>`;
   }).join('\n');
   const background=Object.entries(pageBackgroundStyle(model)).filter(([,value])=>value)

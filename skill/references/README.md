@@ -11,6 +11,8 @@
 | [`README.md`](README.md) | 索引按任务读取的 Skill 参考模板。 |
 | [`elite-business-style.template.md`](elite-business-style.template.md) | 适用于高管、决策者及客户演示的中文文案规则与改写示例。 |
 | [`elite/`](elite/) | 两种安装版共享的通用写作原则、商务改写示例、CEO 采访及口播示例，按任务读取。 |
+| [商业演示制作与复审](business-deck-production.template.md) | 按需组织商业论证、机制图、动画及逐条复审；仅商业方案制作与复审加载。 |
+| [Humanizer-zh](humanizer-zh/README.md) | 已有中文演示文案与备注的润色、审校指引，附固定版本原文及 MIT 许可证。 |
 | [`new-workspace.template.md`](new-workspace.template.md) | 说明如何从发行模板创建并验证独立工作区。 |
 | [`operations.template.md`](operations.template.md) | 补充工作区命令、上下文同步和故障处理。 |
 | [协作 SOP](sop/README.md) | 分章协作的规则优先级、Skill 交接、角色、门禁和回执；常规制作不整套加载。 |

@@ -51,8 +51,14 @@
       <button type="button" id="sop-open" aria-haspopup="dialog" hidden>任务与审阅</button>
       <button type="button" id="toggle-annotations" aria-controls="annotations-panel" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="#icon-annotation"/></svg>批注</button>
       <button type="button" id="present"><svg class="ui-icon" aria-hidden="true"><use href="#icon-play"/></svg>播放</button>
-      <button type="button" id="export" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 HTML</button>
-      <button type="button" id="edit-export-pdf" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>导出 PDF</button>
+      <div class="export-pair" role="group" aria-label="导出 HTML">
+        <button type="button" id="export" aria-haspopup="dialog" aria-label="导出本页 HTML"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>HTML 本页</button>
+        <button type="button" id="export-all-html" aria-haspopup="dialog" aria-label="导出全部 HTML">全部</button>
+      </div>
+      <div class="export-pair" role="group" aria-label="导出 PDF">
+        <button type="button" id="export-current-pdf" aria-haspopup="dialog" aria-label="导出本页 PDF"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>PDF 本页</button>
+        <button type="button" id="edit-export-pdf" aria-haspopup="dialog" aria-label="导出全部 PDF">全部</button>
+      </div>
       <button type="button" id="select-export" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#icon-export"/></svg>条件导出</button>
     </div>
   </div>
@@ -187,17 +193,32 @@
       <details class="property-group" id="picture-properties" open hidden>
         <summary>图片</summary>
         <div class="property-fields">
-          <label class="field">缩放模式
-            <select id="picture-size-mode" aria-describedby="picture-size-help">
-              <option value="proportional">等比缩放</option>
-              <option value="stretch">自由拉伸</option>
-            </select>
-          </label>
-          <p class="muted" id="picture-size-help">用于拖拽右下角和修改宽高；不改变裁剪范围。</p>
           <div class="pairs">
             <button type="button" id="crop-image" aria-haspopup="dialog">裁剪</button>
             <button type="button" id="copy-image">复制图片</button>
           </div>
+          <div class="pairs picture-options">
+            <label class="field">形状蒙版
+              <select id="picture-mask">
+                <option value="">无</option><option value="rounded">圆角矩形</option><option value="ellipse">椭圆</option><option value="diamond">菱形</option>
+              </select>
+            </label>
+            <label class="field">缩放模式
+              <select id="picture-size-mode" aria-describedby="picture-size-help">
+                <option value="proportional">等比缩放</option>
+                <option value="stretch">自由拉伸</option>
+              </select>
+            </label>
+          </div>
+          <span class="sr" id="picture-size-help">自由拉伸可独立调整宽、高，不改变裁剪范围。</span>
+          <div class="picture-adjustments">
+            <label class="field"><span>透明度</span><input id="picture-transparency" type="range" min="0" max="100" value="0"><output for="picture-transparency">0%</output></label>
+            <label class="field"><span>亮度</span><input id="picture-brightness" type="range" min="0" max="200" value="100"><output for="picture-brightness">100%</output></label>
+            <label class="field"><span>对比度</span><input id="picture-contrast" type="range" min="0" max="200" value="100"><output for="picture-contrast">100%</output></label>
+            <label class="field"><span>饱和度</span><input id="picture-saturation" type="range" min="0" max="200" value="100"><output for="picture-saturation">100%</output></label>
+            <label class="field"><span>模糊</span><input id="picture-blur" type="range" min="0" max="24" value="0"><output for="picture-blur">0px</output></label>
+          </div>
+          <button type="button" id="picture-reset">重置图片效果</button>
         </div>
       </details>
       <fieldset id="object-fields" hidden><legend class="sr">对象属性</legend>
@@ -211,12 +232,17 @@
               <button type="button" id="toggle-range-bold" aria-pressed="false" disabled>加粗</button>
             </div>
           </div>
-          <label id="object-href-row" class="field" hidden>来源链接（HTTPS）<input id="object-href" data-prop="href" type="url" maxlength="2048" placeholder="https://…"></label>
           <div id="text-typography" class="property-stack">
             <div class="pairs"><label class="field">字体<select data-prop="font"><option value="sans">默认混排</option><option value="han">思源黑体 SC</option><option value="serif">衬线</option><option value="mono">等宽</option></select></label><label class="field">字号<input type="number" data-prop="size" min="10" max="160" step="1"></label></div>
             <div class="toggles" role="group" aria-label="字形"><button data-toggle="bold" aria-label="加粗" aria-pressed="false"><b>B</b></button><button data-toggle="italic" aria-label="斜体" aria-pressed="false"><i>I</i></button><button data-toggle="underline" aria-label="下划线" aria-pressed="false"><u>U</u></button></div>
             <div class="pairs"><label class="field">对齐<select data-prop="align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label><label class="field">行距<select data-prop="line"><option>1.1</option><option>1.25</option><option>1.4</option><option>1.6</option></select></label></div>
           </div>
+          <div id="text-list-actions" class="toggles" role="group" aria-label="列表" hidden>
+            <button type="button" id="text-list-bullet" aria-pressed="false">项目符号</button>
+            <button type="button" id="text-list-number" aria-pressed="false">编号列表</button>
+            <button type="button" id="text-list-plain" aria-pressed="false">普通文本</button>
+          </div>
+          <label id="object-href-row" class="field" hidden>来源链接（HTTPS）<input id="object-href" data-prop="href" type="url" maxlength="2048" placeholder="https://…"></label>
         </div></details>
         <details class="property-group" id="object-geometry"><summary>位置与尺寸</summary><div class="property-fields"><div class="pairs"><label class="field">X<input type="number" data-prop="x" min="0" step="1"></label><label class="field">Y<input type="number" data-prop="y" min="0" step="1"></label><label class="field">宽<input type="number" data-prop="w" min="24" step="1"></label><label class="field">高<input type="number" data-prop="h" min="24" step="1"></label></div></div></details>
         <details class="property-group" id="fill-properties"><summary>文字与填充</summary><div class="property-fields"><div class="pairs"><div class="field" id="object-color-field"><label for="swatch-color">文字色</label><div class="swatch"><input type="color" id="swatch-color" data-prop="color"><button type="button" data-pick="color" aria-label="吸取文字色">取色</button></div></div><div class="field"><label for="swatch-fill">填充色</label><div class="swatch"><input type="color" id="swatch-fill" data-prop="fill"><button type="button" data-pick="fill" aria-label="吸取填充色">取色</button></div></div><label class="field inline"><input id="transparent" type="checkbox"> 无填充</label><label class="field">内边距 (px)<input type="number" data-prop="inset" min="0" max="80" step="1"></label></div></div></details>

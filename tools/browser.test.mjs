@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 import {makeServer} from './serve.mjs';
 import {revision} from './workspace.mjs';
-import {defaults, pageBodyLimit, pageSize, readHTML, renderHTML, THEME} from '../workbench/model.mjs';
+import {defaults, pageSize, readHTML, renderHTML, THEME} from '../workbench/model.mjs';
 
 const first='p01-browser', second='p02-browser', section='01-browser';
 const folder=`sections/${section}`, pageFile=id=>`${folder}/pages/${id}.html`;
@@ -26,7 +26,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.STUDIO_TEST_CHROMIUM||undefined});});
 after(async()=>{await browser?.close();});
 
-function regression(name,run,{extraSection=[],setup,exportDirectory=false,liveAutosave=false}={}){
+function regression(name,run,{extraSection=[],setup,exportDirectory=false,liveAutosave=false,testPageLimit}={}){
   test(name,{timeout:60_000},async()=>{
     const root=await mkdtemp(join(tmpdir(),'html-studio-browser-'));
     const contexts=[], errors=[];
@@ -65,6 +65,12 @@ function regression(name,run,{extraSection=[],setup,exportDirectory=false,liveAu
         if(!liveAutosave)await page.addInitScript(()=>{
           const schedule=window.setTimeout.bind(window);
           window.setTimeout=(fn,delay,...args)=>fn?.name==='saveScheduledDraft'?queueMicrotask(fn):schedule(fn,delay,...args);
+        });
+        // Exercise capacity recovery below the browser's localStorage quota.
+        if(testPageLimit)await page.route('**/model.mjs',async route=>{
+          const response=await route.fetch();
+          const model=await response.text();
+          await route.fulfill({response,body:model.replace(/pageBodyLimit=[\d_]+/, 'pageBodyLimit='+testPageLimit)});
         });
         await page.goto(`http://127.0.0.1:${server.address().port}`);
         await page.locator(`[data-page="${first}"][aria-current="page"]`).waitFor();
@@ -430,6 +436,7 @@ const capacityImage=`data:image/png;base64,${Buffer.concat([
 ]).toString('base64')}`;
 const capacityPage={id:'p03-capacity',title:'写回容量',background:THEME.paper,backgroundImage:capacityImage,notes:'',
   objects:[box('large-picture',100,100,160,120,{text:'容量测试图片',image:capacityImage})]};
+const smallTestPageLimit=800_000;
 regression('object-clipboard-capacity-and-recovery-of-older-draft',async({open})=>{
   const page=await open(), id=capacityPage.id;
   await go(page,id);
@@ -437,7 +444,7 @@ regression('object-clipboard-capacity-and-recovery-of-older-draft',async({open})
   await el(page,'duplicate').click();
   const accepted=await draft(page,id);
   assert.equal(accepted.objects.length,2);
-  assert.ok(Buffer.byteLength(JSON.stringify(accepted))<pageBodyLimit);
+  assert.ok(Buffer.byteLength(JSON.stringify(accepted))<smallTestPageLimit);
   const selection=await selected(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.layer));
   await el(page,'duplicate').click();
   await el(page,'clipboard-status').getByText('无法创建副本：将超过本页写回容量上限。',{exact:false}).waitFor();
@@ -459,7 +466,7 @@ regression('object-clipboard-capacity-and-recovery-of-older-draft',async({open})
   assert.equal(await selected(page).count(),0);
 
   const legacy={...accepted,objects:[...accepted.objects,{...accepted.objects[0],id:'legacy-duplicate'}]};
-  assert.ok(Buffer.byteLength(JSON.stringify(legacy))>pageBodyLimit);
+  assert.ok(Buffer.byteLength(JSON.stringify(legacy))>smallTestPageLimit);
   await page.evaluate(({id,legacy})=>{
     const key=Object.keys(localStorage).find(key=>key.startsWith('html-studio:v1:')&&key.endsWith(`:${id}`));
     const saved=JSON.parse(localStorage.getItem(key));
@@ -475,6 +482,25 @@ regression('object-clipboard-capacity-and-recovery-of-older-draft',async({open})
   await review(page);
   await approve(page,200,id);
   await waitStatus(page,'与源文件一致');
+},{extraSection:[capacityPage],testPageLimit:smallTestPageLimit});
+
+regression('multi-image-page-writes-back-beyond-the-old-limit',async({open})=>{
+  const page=await open(), id=capacityPage.id;
+  await go(page,id);
+  for(let i=0;i<5;i++){
+    await layer(page,'large-picture').click();
+    await el(page,'duplicate').click();
+    await waitStatus(page,'草稿已自动保存');
+  }
+  const multiple=await draft(page,id);
+  assert.equal(multiple.objects.length,6);
+  assert.ok(Buffer.byteLength(JSON.stringify(multiple))>smallTestPageLimit);
+  await review(page);
+  await approve(page,200,id);
+  await waitStatus(page,'与源文件一致');
+  const result=await (await page.request.get(new URL('/api/pages/'+id,page.url()).href)).json();
+  assert.deepEqual(result.model,multiple);
+  if(process.env.STUDIO_CAPACITY_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_CAPACITY_SCREENSHOT,animations:'disabled'});
 },{extraSection:[capacityPage]});
 
 regression('crop-picture-and-copy-visible-pixels-via-system-clipboard',async({root,open})=>{
@@ -1443,6 +1469,19 @@ regression('properties-follow-selection-without-reopening',async({open})=>{
   assert.equal(await el(page,'object-name').textContent(),'图片');
   assert.equal(await el(page,'object-text').getAttribute('aria-label'),'图片替代文本');
   await visible('text-typography',false);
+  assert.equal(await el(page,'crop-image').evaluate(node=>!!(node.compareDocumentPosition(document.querySelector('#picture-transparency'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);
+  await page.setViewportSize({width:900,height:800});
+  await el(page,'resize-right').press('Home');
+  await el(page,'studio-settings-toggle').click();
+  await el(page,'settings-language').selectOption('en');
+  await el(page,'settings-dark').check();
+  await el(page,'studio-settings-toggle').click();
+  const panel=el(page,'right-panel');
+  assert.equal(await panel.evaluate(node=>{const content=node.querySelector('.panel-body');return content.scrollWidth<=content.clientWidth;}),true);
+  if(process.env.STUDIO_QA_PREVIEW)await panel.screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'properties-picture-dark.png')});
+  await el(page,'studio-settings-toggle').click();
+  await el(page,'settings-language').selectOption('zh-CN');
+  await el(page,'studio-settings-toggle').click();
   await go(page,second);await visible('page-fields',true);await visible('arrow-fields',false);
 });
 
@@ -1677,6 +1716,48 @@ regression('selective-export-temporary-order',async({root,open})=>{
   assert.equal(await draft(page,first),undefined);
 },{extraSection:[{...third,objects:[box('pdf-marker',40,40,220,60,{text:'PDF page three'})]},fourth]});
 
+regression('toolbar exports this page or all pages in either format',async({root,open})=>{
+  const {parseReviewFile}=await import('../workbench/review.mjs');
+  const page=await open();
+  await notes(page,'On the first page');
+  await go(page,second);await el(page,'add-text').click();
+  await el(page,'object-text').fill('Visible second-page draft');
+  await el(page,'object-text').press('Tab');
+  const downloadHTML=async(id,expected)=>{
+    await el(page,id).click();
+    assert.equal(await el(page,'export-review').isChecked(),true);
+    const pending=page.waitForEvent('download');
+    await el(page,'choose-export-download').click();
+    const html=await readFile(await (await pending).path(),'utf8');
+    assert.deepEqual(parseReviewFile(html).pages.map(entry=>entry.id),expected);
+    assert.match(html,/Visible second-page draft/);
+  };
+  await downloadHTML('export',[second]);
+  await downloadHTML('export-all-html',[first,second]);
+
+  const requests=[];
+  await page.route('**/api/pdf?*',async route=>{
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({status:501,json:{error:'No renderer'}});
+  });
+  await page.evaluate(()=>{window.print=()=>{
+    window.printedPages=[...document.querySelectorAll('#print-deck .slide')].map(node=>node.dataset.pageId);
+    window.dispatchEvent(new Event('afterprint'));
+  };});
+  for(const [id,expected] of [['export-current-pdf',[second]],['edit-export-pdf',[first,second]]]){
+    await el(page,id).click();
+    await el(page,'choose-export-download').click();
+    await page.waitForFunction(length=>window.printedPages?.length===length,expected.length);
+    assert.deepEqual(await page.evaluate(()=>window.printedPages),expected);
+    const request=requests.at(-1);
+    assert.deepEqual((request.models??request).map(model=>model.id),expected);
+    if(expected.length===1)assert.ok(request.manifest_revision);
+  }
+  assert.equal(await saved(root,first),renderHTML(source));
+  assert.equal(await saved(root,second),renderHTML(target));
+  if(process.env.STUDIO_QA_PREVIEW)await page.locator('.topbar').screenshot({path:join(process.env.STUDIO_QA_PREVIEW,'toolbar-export.png')});
+});
+
 regression('conditional-export',async({root,open})=>{
   const page=await open();
   const button=el(page,'select-export'), dialog=el(page,'select-export-dialog');
@@ -1689,7 +1770,7 @@ regression('conditional-export',async({root,open})=>{
     await el(page,'choose-export-download').click();
     return pending;
   };
-  assert.equal(await page.locator('#edit-export-pdf + #select-export').count(),1);
+  assert.equal(await page.locator('.export-pair:has(#edit-export-pdf) + #select-export').count(),1);
   await layer(page,'edge').click();
   await el(page,'object-text').fill('条件导出的浏览器草稿');
   await el(page,'object-text').press('Tab');
@@ -2169,3 +2250,87 @@ regression('default-review-export-shares-one-contract-across-destinations',async
   assert.equal(await saved(root,first),renderHTML(source));
   assert.equal((await draft(page,first)).notes,'不外发的讲者笔记');
 },{exportDirectory:true});
+
+const effectsRaster='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAPUlEQVR4nGMQTT0wIIhh1OKBsvj/ZgZK0KjFw8dihs5qMtCoxaMWj1o8avGoxaMWj1o8uC2mGxq1ePhbDACMvA6nIUmTyQAAAABJRU5ErkJggg==';
+regression('picture masks and tonal adjustments live-preview, undo and export',async({open,root})=>{
+  const page=await open();
+  await go(page,'p03-effects');
+  await layer(page,'effects').click();
+  const img=el(page,'slide').locator('[data-edit-id=effects] img');
+  const style=locator=>locator.evaluate(node=>[getComputedStyle(node).filter,getComputedStyle(node).clipPath]);
+  await el(page,'picture-mask').selectOption('ellipse');
+  await el(page,'picture-transparency').fill('25');
+  await el(page,'picture-contrast').fill('130');
+  await el(page,'picture-blur').fill('3');
+  assert.deepEqual(await style(img),['contrast(1.3) blur(3px) opacity(0.75)','ellipse(50% 50%)']);
+  const picture=(await draft(page,'p03-effects')).objects[0];
+  assert.deepEqual(picture.imageEffects,{mask:'ellipse',transparency:25,contrast:130,blur:3});
+  assert.equal(picture.image,effectsRaster);
+  await el(page,'picture-reset').click();assert.deepEqual(await style(img),['none','none']);
+  await el(page,'undo').click();
+  assert.deepEqual((await draft(page,'p03-effects')).objects[0],picture);
+  await el(page,'present').click();
+  assert.deepEqual(await style(el(page,'present-slide').locator('[data-edit-id=effects] img')),await style(img));
+  await el(page,'close-present').click();
+  if(process.env.STUDIO_EFFECTS_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_EFFECTS_SCREENSHOT});
+  await review(page);await approve(page,200,'p03-effects');await waitStatus(page,'与源文件一致');
+  const file=join(root,'sections','02-export','pages','p03-effects.html');
+  assert.deepEqual(readHTML(await readFile(file,'utf8'),'p03-effects').objects[0],picture);
+  await page.reload();await go(page,'p03-effects');
+  assert.deepEqual(await style(img),['contrast(1.3) blur(3px) opacity(0.75)','ellipse(50% 50%)']);
+  await el(page,'export').click();
+  const download=page.waitForEvent('download');await el(page,'choose-export-download').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.match(html,/filter:contrast\(130%\) blur\(3px\) opacity\(75%\);clip-path:ellipse/);
+},{extraSection:[{...target,id:'p03-effects',title:'图片效果',format:'wide',
+  objects:[box('effects',200,100,400,300,{image:effectsRaster,text:'效果示例'})]}]});
+
+regression('canvas lists continue items, soft-wrap, exit and survive writeback',async({open,root})=>{
+  const page=await open(), slide=el(page,'slide');
+  await go(page,second);
+  await el(page,'add-text').click();
+  await el(page,'object-geometry').locator('summary').click();
+  const height=el(page,'object-geometry').locator('[data-prop=h]');
+  await height.fill('160');await height.press('Tab');
+  await el(page,'object-geometry').locator('summary').click();
+  await el(page,'object-text').fill('甲项');
+  const object=slide.locator('.object[data-edit-id^=text-]'), editor=slide.locator('.ProseMirror');
+  await object.dblclick();
+  await editor.press('End');
+  await el(page,'text-list-number').click();
+  await editor.locator('.inline-list-marker').getByText('1.',{exact:true}).waitFor();
+  await editor.press('Shift+Enter');await page.keyboard.insertText('续行');
+  await editor.press('Enter');await page.keyboard.insertText('第二项');
+  await editor.press('Enter');await editor.press('Enter');await page.keyboard.insertText('正文');
+  assert.deepEqual(await editor.locator('.inline-list-marker').allTextContents(),['1.','','2.']);
+  if(process.env.STUDIO_LIST_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_LIST_SCREENSHOT});
+  await editor.press('Escape');
+  assert.equal(await object.locator('ol > li').count(),2);
+  assert.equal(await object.locator('ol > li').first().locator('br').count(),1);
+  const result=(await draft(page,second)).objects.at(-1);
+  assert.equal(result.text,'甲项\n续行\n第二项\n正文');
+  assert.deepEqual(result.textList,[{at:0,mode:'number'},{at:3,mode:'soft'},{at:6,mode:'number'}]);
+  await el(page,'present').click();
+  assert.equal(await el(page,'present-slide').locator('ol > li').count(),2);
+  await el(page,'close-present').click();
+  await review(page);await approve(page,200,second);await waitStatus(page,'与源文件一致');
+  assert.deepEqual(readHTML(await saved(root,second),second).objects.at(-1),result);
+  await page.reload();await go(page,second);await object.click();
+  assert.equal(await object.locator('ol > li').count(),2);
+  const run=object.locator('ol li:nth-child(2) [data-line-offset]');
+  const point=await run.evaluate(node=>{
+    const range=document.createRange();range.setStart(node.firstChild,0);range.setEnd(node.firstChild,1);
+    const r=range.getBoundingClientRect();
+    return [r.left+r.width*.8,r.top+r.height/2];
+  });
+  await page.mouse.dblclick(...point);
+  await page.keyboard.insertText('X');
+  assert.equal((await draft(page,second)).objects.at(-1).text,'甲项\n续行\n第X二项\n正文');
+  await editor.press('Escape');await el(page,'undo').click();
+  await el(page,'text-list-bullet').click();
+  assert.equal(await object.locator('ul > li').count(),3);
+  await el(page,'text-list-plain').click();
+  assert.equal(await object.locator('li').count(),0);
+  await el(page,'undo').click();
+  assert.equal(await object.locator('ul > li').count(),3);
+});

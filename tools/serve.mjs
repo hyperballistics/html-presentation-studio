@@ -25,7 +25,9 @@ files['/review-html.mjs']=['review-html.mjs','text/javascript'];
 files['/review-import.mjs']=['review-import.mjs','text/javascript'];
 for(const [,name,license] of fontAssets){files[`/fonts/${name}`]=[`fonts/${name}`,'font/woff2'];files[`/fonts/${license}`]=[`fonts/${license}`,'text/plain'];}
 const allowedHost=/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
-const json=async (req,limit=pageBodyLimit)=>{
+// Multi-page requests keep a fixed aggregate cap, with room for one full page and metadata.
+const pageEnvelopeLimit=pageBodyLimit+2_000_000;
+const json=async (req,limit)=>{
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) throw httpError(415,'需要 application/json。');
   let size=0; const chunks=[];
   for await (const chunk of req) { size+=chunk.length; if(size<=limit) chunks.push(chunk); }
@@ -66,7 +68,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         if(method==='POST'&&taskRoute){
           const [,task,command]=taskRoute;
           if(command==='submit')return send(200,await sop.submit(task,token));
-          const body=await json(req,command==='batch'?8_000_000:pageBodyLimit);
+          const body=await json(req,['save','batch'].includes(command)?pageEnvelopeLimit:800_000);
           if(command==='repair')return send(200,await sop.repair(task,token,body.check));
           if(command==='undo')return send(200,await sop.undo(task,token,body.ids,body));
           if(command==='structure')return send(200,await sop.structure(task,token,body));
@@ -112,7 +114,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         return send(200,await readCurrent(async ws=>reviewArchive(sop?ws:await openWorkspace(ws.root),id??undefined)));
       }
       if(method==='POST'&&path==='/api/review/export'&&exports){
-        const {snapshots,workspaceId,seeds,manifest_revision}=await json(req,8_000_000);
+        const {snapshots,workspaceId,seeds,manifest_revision}=await json(req,pageEnvelopeLimit);
         const current=await readCurrent(()=>openWorkspace(workspace.root));
         if(manifest_revision!==revision(current.manifestText))throw httpError(409,'大纲已更新，请刷新工作台后重选导出范围。');
         if(!Array.isArray(snapshots)||!snapshots.length||snapshots.length>reviewPageLimit||
@@ -129,7 +131,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
       }
       const selected=searchParams.get('scope')==='selected';
       if(method==='POST'&&path==='/api/html'&&exports&&!selected){
-        const model=await json(req), id=model?.id;
+        const model=await json(req,pageBodyLimit), id=model?.id;
         if(!workspace.pages.has(id))throw httpError(404,'页面不存在。');
         try{validate(model,id);}catch(e){throw httpError(400,e.message);}
         const html=renderHTML(model,await embeddedFonts(root,{licenses:true}));
@@ -140,7 +142,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         if(pdf&&printing)throw httpError(409,'有一份 PDF 正在导出。');
         if(pdf)printing=true;
         try {
-          const payload=await json(req,8_000_000);
+          const payload=await json(req,pageEnvelopeLimit);
           const models=selected?payload?.models:payload;
           const current=selected||sop?await readCurrent(()=>openWorkspace(workspace.root)):workspace;
           if(selected&&payload?.manifest_revision!==revision(current.manifestText)){
@@ -210,7 +212,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
           if (method==='GET'||method==='HEAD') result=await readCurrent(ws=>ws.read(id));
           else {
             if (!req.headers['if-match']) throw httpError(428,'缺少 If-Match 版本。');
-            const model=await json(req);
+            const model=await json(req,pageBodyLimit);
             try {validate(model,id);} catch(e) {throw httpError(400,e.message);}
             result=await enqueue(()=>workspace.save(id,req.headers['if-match'],model));
           }
@@ -220,7 +222,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
           return send(200,{file,context,absolute_file:full,revision:result.revision,modified_at:result.modifiedAt,model:result.model,context_synced:result.context_synced});
         }
         if (requests && method==='POST') {
-          const body=await json(req);
+          const body=await json(req,800_000);
           return send(201,await enqueue(()=>workspace.task(id,body)));
         }
       }

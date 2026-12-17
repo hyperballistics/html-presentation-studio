@@ -2,7 +2,7 @@ import {readFile, realpath, unlink} from 'node:fs/promises';
 import {resolve, relative, sep} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {fontAssets, renderHTML} from '../workbench/model.mjs';
+import {fontAssets, pageBodyLimit, renderHTML} from '../workbench/model.mjs';
 import {openWorkspace, httpError, revision} from './workspace.mjs';
 import {fileState, publish} from './storage.mjs';
 import {contextEvidence, refreshContext, updateContext} from './context.mjs';
@@ -71,9 +71,10 @@ function patched(current, changes, scope, appended) {
       model.objects.push(...structuredClone(appended));
       fields.push({target:'$page',field:'objects',beforePresent:true,before:current.model.objects,afterPresent:true,after:model.objects});
     }
+    if(Buffer.byteLength(JSON.stringify(model))>pageBodyLimit)throw httpError(413,'本页已达到保存容量上限。');
     html=renderHTML(model);
   }
-  catch(error){throw httpError(400,error.message);}
+  catch(error){if(error.status)throw error;throw httpError(400,error.message);}
   // When the field is deleted it must return to its original JSON key order to restore exact source bytes.
   const reverse=fields.filter(entry=>entry.beforePresent&&!entry.afterPresent);
   for(const entry of reverse)entry.beforeIndex=Object.keys(targetIn(current.model,entry.target)).indexOf(entry.field);

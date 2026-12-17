@@ -9,7 +9,7 @@ import {publishHTMLDirectory} from './export-files.mjs';
 import {exportPDF} from './pdf.mjs';
 import {openWorkspace,revision} from './workspace.mjs';
 import {updateContext} from './context.mjs';
-import {proposalFor,renderHTML,renderDeckHTML,renderPDFSource,readHTML,defaults,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
+import {proposalFor,renderHTML,renderDeckHTML,renderPDFSource,readHTML,defaults,pageBodyLimit,rasterDataLimit,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
 import {selectionBounds,boxHits,transformSelection,fitToPage,alignSelection} from '../workbench/selection.mjs';
 import {editorDocument,editorTextFields} from '../workbench/rich-text.mjs';
 const id='p01-fixture', section='01-test', folder=`sections/${section}`, name=`${folder}/pages/${id}.html`;
@@ -308,6 +308,37 @@ test('annotations are scoped, versioned and persisted independently of source fi
   await stop();origin=await start();
   assert.deepEqual(await (await fetch(url())).json(),expected);
   assert.equal(await readFile(join(dir,name),'utf8'),source);
+});
+
+test('page writeback accepts a 66 MB image-heavy payload and rejects one byte more',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'html-studio-page-capacity-'));
+  await mkdir(join(dir,folder,'pages'),{recursive:true});
+  await writeFile(join(dir,folder,'section.md'),'fixture');
+  await writeFile(join(dir,name),source);
+  await writeFile(join(dir,'deck.manifest.json'),JSON.stringify(manifest));
+  await writeFile(join(dir,'STORYLINE.md'),story);
+  const server=await makeServer(dir);server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const picture=pngData.replace(/={1,2}$/,'').padEnd(rasterDataLimit-2,'A');
+  const model={...original,objects:Array.from({length:257},(_,index)=>({...rasterObject,id:'image-'+index,image:picture}))};
+  const raw=JSON.stringify(model);
+  assert.equal(pageBodyLimit,66_000_000);
+  assert.ok(Buffer.byteLength(raw)>65_000_000&&Buffer.byteLength(raw)<pageBodyLimit);
+  const body=Buffer.alloc(pageBodyLimit+1,32);
+  body.write(raw);
+  const put=bytes=>fetch(origin+'/api/pages/'+id,{method:'PUT',
+    headers:{Origin:origin,'Content-Type':'application/json','If-Match':'"'+revision(source)+'"'},body:bytes});
+  const oversized=await put(body);
+  assert.equal(oversized.status,413);
+  await oversized.body.cancel();
+  assert.equal(await readFile(join(dir,name),'utf8'),source);
+  const saved=await put(body.subarray(0,pageBodyLimit));
+  assert.equal(saved.status,200);
+  const result=await saved.json();
+  assert.equal(result.model.objects.length,257);
+  assert.equal(result.model.objects.at(-1).image,picture);
+  assert.equal(result.revision,revision(await readFile(join(dir,name),'utf8')));
 });
 
 test('loopback API: task receipt, guarded atomic write, competing writer 412, backup and static route allowlist',async t=>{
@@ -1003,4 +1034,36 @@ test('review imports merge independently, reject stale previews, and archive mis
   assert.equal(await readFile(join(root,'deck.manifest.json'),'utf8'),JSON.stringify(manifest));
   assert.equal(await readFile(join(root,'STORYLINE.md'),'utf8'),story);
   await assert.rejects(stat(join(root,'.runtime','sop')),{code:'ENOENT'});
+});
+
+test('picture effects are non-destructive and shared by HTML and print',()=>{
+  const crop={x:10,y:5,w:60,h:40,sourceW:100,sourceH:50};
+  const effects={mask:'ellipse',transparency:30,contrast:120,brightness:110,saturation:80,blur:4};
+  for(const options of [{},{crop},{crop,imageFit:'stretch'}]){
+    const object={...rasterObject,...options,imageEffects:effects}, model={...original,objects:[object]};
+    assert.deepEqual(readHTML(renderHTML(model),id),model);
+    for(const output of [renderHTML(model),renderDeckHTML([model],{title:'Effects',embeddedFaces:''}),renderPDFSource([model],'')]){
+      assert.match(output,/clip-path:ellipse\(50% 50%\)/);
+      assert.match(output,/filter:brightness\(110%\) contrast\(120%\) saturate\(80%\) blur\(4px\) opacity\(70%\)/);
+      assert.ok(output.includes(rasterObject.image));
+    }
+  }
+  for(const imageEffects of [{mask:'url(#fake)'},{blur:25},{contrast:'120'},{transparency:-1},{brightness:Infinity},{unused:0}]){
+    assert.throws(()=>validate({...original,objects:[{...rasterObject,imageEffects}]}),/图片效果/);
+  }
+});
+
+test('paragraph lists preserve literal text, soft breaks, marks and unchanged suffixes',()=>{
+  const text='甲😀\r\n续行\n乙<丙>\n普通';
+  const object={...original.objects[0],text,textList:[{at:0,mode:'number'},{at:5,mode:'soft'},{at:8,mode:'number'}],
+    textWeights:[{start:1,end:3,bold:true}],textColors:[{start:9,end:12,color:'#c62828'}]};
+  const model={...original,objects:[object]};
+  const html=renderHTML(model);
+  assert.deepEqual(editorTextFields(editorDocument(object),object),object);
+  assert.deepEqual(readHTML(html,id),model);
+  assert.match(html,/<ol[^>]*><li>甲<span style="font-weight:700">😀<\/span><br>续行<\/li><li>乙<span style="color:#c62828">&lt;丙&gt;<\/span><\/li><\/ol><div>普通<\/div>/);
+  assert.match(renderPDFSource([model],''),/<ol[^>]*><li>/);
+  assert.deepEqual(replaceObjectText(object,'新增'+text).textList,[{at:0,mode:'number'},{at:7,mode:'soft'},{at:10,mode:'number'}]);
+  assert.throws(()=>validate({...model,objects:[{...object,textList:[{at:1,mode:'bullet'}]}]}),/文字列表/);
+  assert.throws(()=>validate({...model,objects:[{...object,textList:[{at:0,mode:'soft'}]}]}),/文字列表/);
 });

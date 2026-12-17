@@ -5,7 +5,7 @@ import {createAnnotations} from './annotations.mjs';
 import {freezeReviewPage,reviewStatusVersion} from './review.mjs';
 import {renderReviewHTML} from './review-html.mjs';
 import {mountReviewImport} from './review-import.mjs';
-import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
+import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,renderTextList,textListScope,setTextList,imageAdjustments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove,resizePicture} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
@@ -15,7 +15,7 @@ const props=all('[data-prop]'), toggles=all('[data-toggle]');
 const formatKeys=['font','size','bold','italic','underline','align','line','color','inset'];
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,Math.round(v)));
 const copy=x=>structuredClone(x);
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 const endpoint=id=>`/api/pages/${id}`;
 let catalog, source, model, storageKey, baseKey, cached, draftBase, draftBaseTime, storageOK=true, forked=false, stale=false;
 let history=[], future=[], group='', time=0, brush, pointer, inline, editorScale=1, busy=false, reviewAction, sampling;
@@ -201,7 +201,8 @@ function objectNode(o,edit,objects,size,links) {
       content.title=t('新标签页打开');content.setAttribute('aria-label',t('{0}（新标签页打开）', o.text));
       node.append(content);
     }
-    if(o.textColors||o.textWeights)for(const {text,color,bold} of textStyleSegments(o)){
+    if(o.textList)content.innerHTML=renderTextList(o,edit);
+    else if(o.textColors||o.textWeights)for(const {text,color,bold} of textStyleSegments(o)){
       if(!color&&bold===null){content.append(text);continue;}
       const span=make('span','',text);
       if(color)span.style.color=color;
@@ -677,6 +678,9 @@ function inspector(skip) {
   $('selection-fields').hidden=!multiple;$('object-geometry').hidden=multiple;$('object-text').hidden=multiple;$('object-href-row').hidden=multiple||o?.type!=='text';
   $('picture-properties').hidden=previewSource||!o?.image;
   $('picture-size-mode').value=o?.imageFit??'proportional';
+  $('picture-mask').value=o?.imageEffects?.mask??'';
+  $('picture-reset').disabled=!o?.imageEffects;
+  for(const [key,{initial}] of Object.entries(imageAdjustments))showImageAdjustment(key,o?.imageEffects?.[key]??initial);
   $('text-properties').hidden=multiple&&includesImage;
   $('text-typography').hidden=includesImage;
   $('object-color-field').hidden=includesImage;
@@ -703,7 +707,8 @@ function inspector(skip) {
   $('reveal-order').textContent=order>=0?`${order+1} / ${cues.length}`:'';
   $('object-name').textContent=multiple?(whole?t('组合'):t('多选')):o?.image?t('图片'):o?{text:t('文本对象'),rect:t('矩形'),ellipse:t('圆形'),arrow:t('箭头')}[o.type]:t('页面');
   $('object-type').textContent=multiple?'▧':o?symbols[o.type]:'▤';
-  $('object-id').textContent=multiple?t('{0} 个对象', items.length):o?.id||model.id;
+  const objectId=$('object-id');
+  objectId.title=objectId.textContent=multiple?t('{0} 个对象', items.length):o?.id||model.id;
   if(skip!==$('swatch-background')) $('swatch-background').value=model.background;
   const hasBackground=Boolean(model.backgroundImage);
   $('choose-background').textContent=hasBackground?t('替换图片'):t('选择图片');
@@ -779,6 +784,15 @@ function syncTextRangeControls() {
   }
   const range=textRangeSelection(), editable=!!owner&&!previewSource;
   $('text-color-range').hidden=!owner;
+  $('text-list-actions').hidden=!editable;
+  // Scope follows the selected paragraphs (or the caret in the canvas).
+  if(editable){
+    const {start,end}=listTextRange(object,range);
+    const {lines,first,last}=textListScope(object,start,end);
+    const selectedModes=lines.slice(first,last+1).filter(line=>line.mode!=='soft').map(line=>line.mode);
+    for(const [id,mode] of [['bullet','bullet'],['number','number'],['plain','']])
+      $(`text-list-${id}`).setAttribute('aria-pressed',String(selectedModes.every(value=>value===mode)));
+  }
   $('text-color-hint').textContent=range?t('作用范围：选中的文字'):t('作用范围：整个文本框（选中文字可单独设置）');
   const bold=editable&&(range?textRangeIsBold(object,range.start,range.end):
     object.text.length?textRangeIsBold(object,0,object.text.length):object.bold);
@@ -788,6 +802,21 @@ function syncTextRangeControls() {
   $('text-range-color').disabled=!editable;
   $('apply-text-color').disabled=!editable;
   $('clear-text-color').disabled=!editable||!object.textColors?.some(({start,end})=>!range||start<range.end&&end>range.start);
+}
+function listTextRange(object,range=textRangeSelection()){
+  if(inline?.id===object.id)return richTextSelection(inline.view);
+  return range??{start:0,end:object.text.length+1};
+}
+for(const [id,mode] of [['bullet','bullet'],['number','number'],['plain','']]){
+  action(`text-list-${id}`,()=>{
+    const object=active();
+    if(object?.type!=='text'||previewSource||busy||pointer)return;
+    const {start,end}=listTextRange(object), next=setTextList(object,start,end,mode);
+    const editing=inline?.id===object.id;
+    if(editing)syncRichText(inline.view,next);
+    commit({...model,objects:model.objects.map(item=>item===object?next:item)},'',null,!editing);
+    if(editing)inline.view.focus();
+  });
 }
 for(const event of ['select','selectionchange','pointerup','keyup','blur'])on('object-text',event,syncTextRangeControls);
 function applyTextStyle(key,value,{restore=false,input=null,refocus=false}={}) {
@@ -1356,6 +1385,39 @@ for(const b of toggles)b.onclick=()=>{
   if(b.dataset.toggle==='bold'&&active()?.type==='text'){toggleTextBold(true);return;}
   update({[b.dataset.toggle]:b.getAttribute('aria-pressed')!=='true'});
 };
+function showImageAdjustment(key,value,updateInput=true){
+  const input=$(`picture-${key}`);
+  if(updateInput)input.value=value;
+  input.nextElementSibling.value=`${value}${key==='blur'?'px':'%'}`;
+}
+function updatedPicture(o,key,value){
+  const next={...o}, effects={...o.imageEffects};
+  if(key==='mask'?!value:value===imageAdjustments[key].initial)delete effects[key];
+  else effects[key]=value;
+  if(Object.keys(effects).length)next.imageEffects=effects;else delete next.imageEffects;
+  return next;
+}
+function commitPicture(update){
+  const o=active();
+  if(!o?.image||!objectEditingAvailable()){inspector();return;}
+  const next=update(o);
+  const edited={...model,objects:model.objects.map(item=>item===o?next:item)};
+  if(!fitsPageBody(edited)){render();announce(t('本页已达到保存容量上限。'));return;}
+  commit(edited);
+}
+for(const key of Object.keys(imageAdjustments)){
+  on(`picture-${key}`,'input',e=>{
+    const o=active();
+    if(!o?.image||!objectEditingAvailable())return;
+    const value=e.target.valueAsNumber;
+    showImageAdjustment(key,value,false);
+    const img=$('slide').querySelector(`[data-edit-id="${CSS.escape(o.id)}"] img`);
+    if(img)img.style.cssText=rasterPictureStyles(updatedPicture(o,key,value)).image;
+  });
+  on(`picture-${key}`,'change',e=>commitPicture(o=>updatedPicture(o,key,e.target.valueAsNumber)));
+}
+on('picture-mask','change',e=>commitPicture(o=>updatedPicture(o,'mask',e.target.value)));
+action('picture-reset',()=>commitPicture(o=>{const next={...o};delete next.imageEffects;return next;}));
 on('picture-size-mode','change',e=>{
   const o=active();
   if(!o?.image||!objectEditingAvailable()){inspector();return;}
@@ -1776,11 +1838,15 @@ function textOffsetAtPoint(node,{clientX,clientY}) {
   const fallback=position?null:document.caretRangeFromPoint?.(clientX,clientY);
   const container=position?.offsetNode??fallback?.startContainer;
   const offset=position?.offset??fallback?.startOffset;
-  if(!container||!node.contains(container))return node.textContent.length;
+  const object=active();
+  if(!container||!node.contains(container))return object?.text.length??node.textContent.length;
+  // Semantic list elements do not preserve newline characters as DOM text.
+  const line=(container.nodeType===Node.ELEMENT_NODE?container:container.parentElement)?.closest('[data-line-offset]');
+  if(object?.textList&&!line)return object.text.length;
   const preceding=document.createRange();
-  preceding.selectNodeContents(node);
+  preceding.selectNodeContents(line??node);
   preceding.setEnd(container,offset);
-  return preceding.toString().length;
+  return Number(line?.dataset.lineOffset??0)+preceding.toString().length;
 }
 function endInline(draw=true) {
   if(!inline)return;
@@ -1793,7 +1859,7 @@ function endInline(draw=true) {
   group='';
   if(draw)render();
 }
-const canvasTextControls='#text-color-range, [data-toggle="bold"], #swatch-color';
+const canvasTextControls='#text-list-actions, #text-color-range, [data-toggle="bold"], #swatch-color';
 document.addEventListener('focusin',e=>{
   if(inline&&!inline.view.dom.contains(e.target)&&!e.target.closest(canvasTextControls))endInline();
 });
@@ -2014,7 +2080,7 @@ document.addEventListener('paste',e=>{
   const data=e.clipboardData;
   const selectionData=data?.getData(selectionClipboard);
   const raw=selectionData||data?.getData(objectClipboard);
-  if(raw&&raw.length<=21_000_000){
+  if(raw&&raw.length<=pageBodyLimit){
     let payload;
     try{
       const parsed=JSON.parse(raw);
@@ -2485,7 +2551,8 @@ async function exportPages(format,pages,filename,destination,scope,frozen,htmlRe
   if(viaRoot)return (await res.json()).file;
   return deliverBlob(await res.blob(),filename,destination);
 }
-async function requestExport(format,{conflictCopy=false,conditional=false}={}){
+const exportButtons=['export','export-all-html','export-current-pdf','edit-export-pdf','export-pdf','save-conflict-copy','select-export'];
+async function requestExport(format,{conflictCopy=false,conditional=false,quickScope}={}){
   if(busy||choosingExport)return;
   endInline();
   let scope, snapshot, frozen, filename, destination, manifestRevision, title;
@@ -2495,6 +2562,15 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
       scope=await chooseExportScope();
       if(!scope)return;
       format=scope.format;
+    }else if(quickScope){
+      const pages=quickScope==='current'?[{id:model.id}]:pageList;
+      if(pages.length>120)throw new Error(t('每次最多导出 120 页，请缩小范围。'));
+      const snapshots=new Map();
+      for(const {id} of pages){
+        const record=id===model.id?visibleExportRecord():storedDraftRecord(id);
+        if(record)snapshots.set(id,record);
+      }
+      scope={pages,snapshots,manifestRevision:catalog.manifest_revision};
     }
     manifestRevision=scope?.manifestRevision??catalog.manifest_revision;
     title=catalog.title;
@@ -2507,14 +2583,14 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
     }
     const stem=catalog.title.replace(/[\\/:*?"<>|]/g,'-').slice(0,100)||'slides';
     filename=snapshot?`${snapshot.id}${(conflictCopy||frozen?.[0].basis.view==='draft')?'-draft':''}.html`:
-      `${stem}${scope?'-选页':''}.${format}`;
+      `${format==='pdf'&&quickScope==='current'?scope.pages[0].id:stem}${conditional?'-选页':''}.${format}`;
     destination=await chooseExportDestination(format,filename,{allowReview:!!frozen});
   }catch(e){banner(e.message);return;}
   finally{choosingExport=false;}
   if(!destination)return;
   const label=format.toUpperCase();
   busy=true;refreshStatus();
-  const buttons=['export','edit-export-pdf','export-pdf','save-conflict-copy','select-export'].map($);
+  const buttons=exportButtons.map($);
   for(const button of buttons)button.disabled=true;
   if(player.hidden)status(t('正在导出 {0}…', label));else playStatus(t('正在导出 {0}…', label),'pdf');
   try{
@@ -2537,6 +2613,8 @@ async function requestExport(format,{conflictCopy=false,conditional=false}={}){
 }
 action('select-export',()=>requestExport(null,{conditional:true}));
 action('export',()=>requestExport('html'));
+action('export-all-html',()=>requestExport('html',{quickScope:'all'}));
+action('export-current-pdf',()=>requestExport('pdf',{quickScope:'current'}));
 for(const id of ['edit-export-pdf','export-pdf'])action(id,()=>requestExport('pdf'));
 action('cancel-conflict',()=>{if(!busy)$('conflict-dialog').close();});
 on('conflict-dialog','cancel',e=>{if(busy)e.preventDefault();});
@@ -2656,6 +2734,7 @@ async function prepareWriteback(row,grant){
       if(row.current)showWriteConflict(before);
       return {...row,reason:t('源版本已更新，草稿保留')};
     }
+    if(!fitsPageBody(row.model))return {...row,reason:t('本页已达到保存容量上限。')};
     if(sopControlsPage(row.id)&&!grant)
       return {...row,reason:t('请先在「任务与审阅」输入任务编号和制作凭据。')};
     return {...row,before};

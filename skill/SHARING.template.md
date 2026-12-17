@@ -10,7 +10,9 @@ html-presentation-studio/
 ├── SHARING.md
 ├── agents/openai.yaml
 ├── references/
+│   ├── business-deck-production.md
 │   ├── elite-business-style.md
+│   ├── humanizer-zh/  # Studio guide, pinned upstream text, and MIT license
 │   ├── new-workspace.md
 │   ├── operations.md
 │   ├── sop/
@@ -59,6 +61,8 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 2. When selected, `SKILL.md` provides routing, invariants, and the short Elite copy baseline.
 3. It reads one task reference only when that task occurs:
    - `elite-business-style.md` before writing or reviewing executive-facing Chinese presentation copy. It is a bundled Studio adaptation, not a separately installed Skill or a workbench dependency;
+   - `business-deck-production.md` when producing or reviewing a business plan, product proposal, or partnership deck;
+   - `humanizer-zh/README.md` when polishing or reviewing existing Chinese slide copy or speaker notes. The bundled reference works without a separately installed skill; review-only requests are read-only;
    - `new-workspace.md` for creating a workspace;
    - `operations.md` for unresolved command or lifecycle questions;
    - `sop/README.md` for chapter-based collaboration, gate review, or rework; use the current batch task packet and load only its role, stage, and gate card. Load neither replay inputs nor answer keys in production. For an explicitly requested calibration, the organizer supplies one case at a time and keeps the key out of the independent review;
@@ -72,6 +76,7 @@ Do not use the Skill for ordinary websites, applications, PPTX authoring, unrela
 ## Packaging Rules
 
 - Distribute the Skill folder as a self-contained archive.
+- Copy `references/humanizer-zh/` unchanged, including the upstream text and its MIT license.
 - Keep fonts and their licenses together.
 - Include the prebuilt `workbench/prosemirror.bundle.mjs`, its `workbench/prosemirror-LICENSES.txt`, and the editor adapter. Keep `package-lock.json` and the build script for maintainers. The bundled workbench starts without installing development dependencies.
 - Exclude `.runtime/`, `.agent-state/`, caches, build outputs, logs, local checkpoints, private histories, and generated exports.

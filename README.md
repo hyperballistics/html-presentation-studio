@@ -48,7 +48,7 @@ npm run test:browser
 
 当前不会搜索 `PATH`，也没有自定义 PDF 浏览器路径的配置项。如果终端报 `renderer-not-found` 或 `find-renderer`，先确认浏览器在上述位置，并且当前用户可访问和运行。只把浏览器加到 `PATH` 不会解决这个问题。
 
-可以用 `npm run export -- pdf --out ./studio-smoke.pdf` 测试直出，输出文件名必须尚不存在。不便安装时，可在工作台选择「导出 PDF」→「浏览器下载」，在回退的打印对话框选「保存为 PDF」；打印回退的纸型设置可能与直出不同。
+可以用 `npm run export -- pdf --out ./studio-smoke.pdf` 测试直出，输出文件名必须尚不存在。不便安装时，可在工作台选择「PDF 本页」或「PDF」组的「全部」→「浏览器下载」，在回退的打印对话框选「保存为 PDF」；打印回退的纸型设置可能与直出不同。
 
 ## 仓库目录
 
@@ -88,9 +88,10 @@ npm run test:browser
 包内预置一页可运行示例，方便验证编辑、草稿和导出。它不是项目需求或正式案例；新项目按下文替换自己的内容指针。
 
 1. 单击画布文字对象只选中，拖动可移动位置；双击在点击处开始编辑，画布聚焦时也可选中对象后按 `F2`。编辑保留对象样式，长文在画布内展开，超出时在框内滚动，不改变对象位置或尺寸。按 `Esc` 退出文字编辑。在画布里选中文字后，按 `Ctrl/⌘+B` 可加粗，右侧「应用颜色」可修改该选区的颜色。粘贴使用纯文本。也可以从右侧属性修改字体、字号、字形、对齐、文字色。矩形支持像素圆角；形状支持独立填充、边框颜色和粗细（0 = 无边框）。点击色块打开颜色选择器，点「取色」吸取屏幕颜色；系统吸管不可用时，可点画布对象取样式色、点空白取背景。在左侧大纲、右侧属性的标题处可分别折叠；大纲内「页码」和「图层」也可点横条独立收起。刷新保留状态。在桌面视口可拖动大纲和属性栏靠画布的内边界来调整宽度；刷新或折叠后保留宽度偏好，窄视口沿用原布局。
+   在右侧文字属性选择「项目符号」「编号列表」或「普通文本」。画布编辑时作用于光标所在段或所选段落；未进入画布编辑、也未选中文字时作用于整个文本框。**Enter** 新增一项，**Shift+Enter** 项内换行，空项按 **Enter** 退出。每段连续编号从 1 开始；暂不支持多级编号或自定义起始值。
 2. 默认自动保存**当前浏览器本地草稿**，刷新可恢复；不会静默覆盖 HTML。点第二行工具栏的「写回全部草稿」审阅当前工作区各页差异；一次确认后逐页重新校验并写入。结果按页列出；冲突或未通过门禁的草稿保留，不影响其他独立页，也不自动合并。受控章要求共同生效的页仍走章协作整批入口。普通页的旧版备份在 `.runtime/history/`。草稿不能通过复制项目迁移；共享前请先写回，或导出。
 3. 当前页无未写回改动时，Studio 在前台自动跟随磁盘上最后成功写回的版本（不区分 Agent 或手动）。有草稿时不替换画布；打开冲突页会先显示只读的磁盘最新版。横幅列出工作区、页名、草稿基准和当前磁盘版本。版本显示文件修改时间（按浏览器时区显示）和 SHA-256 的前 12 位，鼠标悬停可查看原始时间和完整哈希。未记录基准时间的旧草稿显示「时间未知」。点「处理版本冲突」可重新读取「查看最新源文件」或切换到「查看旧草稿」。切换会保留草稿，旧草稿可继续本地编辑，直接写回仍被阻止。「另存草稿副本」始终导出旧草稿的单页 HTML。「丢弃草稿…」会在二次确认并成功读取源文件后删除当前草稿。打开多个标签页时尽量不要同时编辑同一页；检测到本地草稿冲突会为当前标签页另存备用草稿，刷新同一标签页可找回。
-4. 「导出 HTML」输出当前所见版本的离线单页，默认允许批注，内嵌字体、许可证，约 19 MB。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
+4. 「HTML 本页」输出当前所见版本的离线单页；「HTML」组的「全部」按大纲顺序把所有页放进同一个离线 HTML。默认允许批注，内嵌字体和许可证（字体资产约 19 MB）。包内实体 HTML 本身较小，显示依赖同包字体，可用工作台继续编辑。
 
 ### Studio 设置
 
@@ -132,7 +133,7 @@ npm run test:browser
 
 ### 条件导出
 
-在顶部工具栏的「导出 PDF」右侧点「条件导出」。先选 PDF 或 HTML，再勾选分节或单页，也可以输入大纲页码，例如 `1, 3-5, 8`。勾选和输入的范围合并去重，默认按大纲顺序导出。可以点「只选当前页」或「清空选择」。弹窗会显示最终页码、将使用草稿的页码和输出文件类型，每批最多 120 页。
+在顶部工具栏的 PDF 组右侧点「条件导出」。先选 PDF 或 HTML，再勾选分节或单页，也可以输入大纲页码，例如 `1, 3-5, 8`。勾选和输入的范围合并去重，默认按大纲顺序导出。可以点「只选当前页」或「清空选择」。弹窗会显示最终页码、将使用草稿的页码和输出文件类型，每批最多 120 页。
 
 在「导出顺序」中用「上移」「下移」临时调整，也可点「恢复大纲顺序」。列表同时显示导出位置和原大纲页码；范围输入仍使用原大纲页码。换格式不重置顺序；取消或完成导出后不保留排序，不修改大纲、源文件或草稿。
 
@@ -143,7 +144,7 @@ npm run test:browser
 
 ### 选择导出位置
 
-点击「导出 HTML」、「导出 PDF」或在「条件导出」中选好范围后，在小窗选择保存方式。**选择保存位置…** 会打开系统「另存为」，可当次选择文件夹和文件名；取消不会启动导出。该选项取决于浏览器支持，内嵌浏览器未必允许。也可以选择「浏览器下载」：要每次询问保存位置，需打开浏览器的同名下载设置。没有本机 PDF 渲染器时，「浏览器下载」可回退到打印对话框并选择「保存为 PDF」。PDF 不含讲者备注或界面。
+顶部的 HTML 和 PDF 各有「本页」和「全部」入口；导出所有页时按大纲顺序，可包含未写回的 Studio 草稿。如果只想导出部分页或先核对草稿来源，用「条件导出」。选定范围后，在小窗选择保存方式。**选择保存位置…** 会打开系统「另存为」，可当次选择文件夹和文件名；取消不会启动导出。该选项取决于浏览器支持，内嵌浏览器未必允许。也可以选择「浏览器下载」：要每次询问保存位置，需打开浏览器的同名下载设置。没有本机 PDF 渲染器时，「浏览器下载」可回退到打印对话框并选择「保存为 PDF」。PDF 不含讲者备注或界面。
 
 若有常用交付目录，启动时配置以下快捷选项：
 
@@ -245,9 +246,10 @@ npm run context -- review "<页面ID>"      # 普通页：核对该页源、叙�
 **图片缩放、裁剪和剪贴板**。
 
 - 在右侧「图片 → 缩放模式」选择「等比缩放」（默认）或「自由拉伸」。拖右下角、在手柄上按方向键，或在「位置与尺寸」修改宽高。等比按当前外框比例联动，触边时一起停止；自由拉伸独立调整两轴，并把图片内容拉满外框。切换模式不改外框或裁剪范围，可以撤销。写回采用自由拉伸的页面需用支持该模式的 Studio 打开。
-- 在画布或目标页按 `Ctrl/⌘+V`，或点击工具栏「粘贴图片」，即可插入系统剪贴板中的 PNG/JPEG。图片会放在页面中央并自动选中，可在右侧填写替代文本。较大的图片会按比例缩小，内嵌数据每张最多 256,000 字符。
+- 在「图片」中可选圆角矩形、椭圆或菱形蒙版，并拖动滑块调整透明度、亮度、对比度、饱和度和模糊。0% 透明度为完全不透明。「重置图片效果」不会改动尺寸、原图或裁剪。未手动裁剪的图片加蒙版时默认等比填满；自由拉伸仍填满且可变形。
+- 在画布或目标页按 `Ctrl/⌘+V`，或点击工具栏「粘贴图片」，即可插入系统剪贴板中的 PNG/JPEG。图片会放在页面中央并自动选中，可在右侧填写替代文本。较大的图片会按比例缩小，内嵌数据每张最多 256,000 字符。单页写回按模型 JSON 的 UTF-8 大小计，最多 66 MB（66,000,000 字节）。浏览器本地草稿有独立配额；看到「草稿未持久化」时，离开页面前先写回源文件或导出副本。服务端批量写回和导出的请求合计最多 68 MB，超出时请缩小范围。
 - 单选图片，打开右侧「图片 → 裁剪」。拖动四角，或输入四边要裁掉的像素，再点「应用裁剪」。等比模式下，裁剪区域会按比例显示在原对象边框内。原图保留，可取消、重置、撤销和重做。草稿经「保存」审核后写回页文件，播放和导出采用相同裁剪。
-- 点击右侧「复制图片」，系统剪贴板会得到当前可见区域的 PNG，可粘贴到其他应用。「复制对象」和 `Ctrl/⌘+C` 继续复制可编辑的 Studio 对象，保留原图、裁剪参数和组合关系。工具栏「粘贴对象」使用 Studio 内部剪贴板。
+- 点击右侧「复制图片」，系统剪贴板会得到裁剪区域的 PNG（不烘焙蒙版、滤镜或拉伸），可粘贴到其他应用。「复制对象」和 `Ctrl/⌘+C` 继续复制可编辑的 Studio 对象，保留原图、图片效果、裁剪参数和组合关系。工具栏「粘贴对象」使用 Studio 内部剪贴板。
 - 工具栏的系统剪贴板按钮需要浏览器支持并授予相应权限。读取被阻止时，可在画布上使用系统粘贴快捷键。图片保存在页模型中，单对象 Agent 提案的字段白名单保持原样。
 
 **当前界限**：不是 PPTX 读写器，局部字符样式支持颜色和加粗，不支持任意媒体或 DOM 导入、跨浏览器草稿同步、实时多人协作或自动调用 Agent。对象模型及协议刻意保持小且可验证。
@@ -358,7 +360,7 @@ Studio uses a locally installed browser for direct PDF rendering from the toolba
 
 Studio does not search `PATH` or accept a custom PDF browser path. If the terminal reports `renderer-not-found` or `find-renderer`, check that the browser is installed in one of the locations above and that your account can access and run it. Adding it to `PATH` alone will not help.
 
-Test direct rendering with `npm run export -- pdf --out ./studio-smoke.pdf`. The destination must not already exist. If you cannot install a supported renderer, use **Export PDF → Browser Download**, then choose **Save as PDF** in the fallback print dialog. Print settings and paper sizes may differ from direct rendering.
+Test direct rendering with `npm run export -- pdf --out ./studio-smoke.pdf`. The destination must not already exist. If you cannot install a supported renderer, use **PDF · This Page** or **All** in the PDF group, then **Browser Download**, then choose **Save as PDF** in the fallback print dialog. Print settings and paper sizes may differ from direct rendering.
 
 ## Repository Layout
 
@@ -398,9 +400,10 @@ The project uses the MIT license; see [LICENSE](LICENSE). Bundled fonts use thei
 The package includes one runnable sample for trying editing, drafts, and export. It is neither a project requirement nor a production example. For a new project, replace the content pointers as described below. Control names in this guide are English translations of the Studio interface labels.
 
 1. Click a text object once to select it, drag to move it, or double-click to edit at the clicked position. With the canvas focused, press `F2` to edit the selected text object. The editor preserves the object styling and expands within the canvas for long text, scrolling when needed without changing the object’s position or size. Press `Esc` to leave text editing. With text selected on the canvas, use `Ctrl/⌘+B` to bold it or **Apply Color** in Properties to recolor the selection. Pasting into text uses plain text. Properties also controls font, size, style, alignment, and text color. Rectangles support corner radii in pixels; shapes have separate fill, border color, and border width (0 means no border). Click a swatch to open the color picker, then use the eyedropper. If the system eyedropper is unavailable, sample an object's style color or click empty canvas to sample the background. Use the panel headers to collapse Outline or Properties independently. The **Pages** and **Layers** groups in the Outline also collapse independently. These settings survive refresh. On desktop, drag the inner edge of either side panel to resize it; widths survive refresh and collapse. Narrow viewports keep their existing layout.
+   In Text properties, choose **Bullets**, **Numbered List**, or **Plain Text**. In canvas editing this affects the current or selected paragraphs; outside canvas editing it affects the whole text box unless text is selected. **Enter** continues the list, **Shift+Enter** adds a line to the same item, and **Enter** on an empty item exits. Each contiguous numbered list starts at 1. Nested lists and custom starting numbers are not supported.
 2. By default, edits are autosaved as **drafts in the current browser** and recover on refresh. They do not silently overwrite HTML. Click **Write Back All Drafts** in the second toolbar row to review draft changes across the current workspace. Confirm once; Studio rechecks and writes each eligible page independently. Results are reported by page. Conflicting or blocked drafts are kept without automatic merging. Pages that must take effect together still use the authorized chapter batch entry. Prior versions of ordinary pages are backed up in `.runtime/history/`. Copying the project does not transfer browser drafts; write them back or export before sharing.
 3. While Studio is in the foreground, the current page without unwritten changes follows the latest committed source, regardless of who wrote it. A draft is never replaced by this update. Opening a conflicting page first shows the latest on-disk version read-only. The banner shows the workspace, page name, draft base, and current disk revision. Revisions show the file modification time in the browser's time zone and the first 12 characters of the SHA-256 hash. Hover to see the original timestamp and full hash. Older drafts without a base timestamp show **Time Unknown**. Use **Resolve Version Conflict** to reload **View Latest Source** or switch to **View Old Draft**. Previewing either version keeps the draft. You can edit the old draft locally, but direct writeback remains blocked. **Save Draft Copy** always exports the old draft as single-page HTML. **Discard Draft…** removes the current draft only after a second confirmation and successful source read. Avoid editing the same page in multiple tabs. If a draft conflict is detected, Studio saves a separate draft for the current tab, recoverable by refreshing that tab.
-4. **Export HTML** creates an offline single-page file of the version currently shown, with commenting enabled by default and fonts and licenses embedded (about 19 MB). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
+4. **HTML · This Page** creates an offline single-page file of the version currently shown. **All** in the HTML group puts every page into one offline file in outline order. Commenting is enabled by default, and fonts and licenses are embedded (about 19 MB of font assets). The bundled editable HTML entity is smaller and uses the accompanying fonts; it can be edited in Studio.
 
 ### Studio Settings
 
@@ -442,7 +445,7 @@ Expand **Properties → Animation**. **Page Transition** supports none, fade, sl
 
 ### Selective Export
 
-Click **Selective Export** to the right of **Export PDF**. Choose PDF or HTML, then select sections or individual pages, or enter outline page numbers like `1, 3-5, 8`. Selections and ranges are merged and deduplicated; the default export order follows the outline. Use **Current Page Only** or **Clear Selection** as needed. The dialog shows final page numbers, pages that will use drafts, and the output format. Each batch is limited to 120 pages.
+Click **Selective Export** to the right of the PDF group. Choose PDF or HTML, then select sections or individual pages, or enter outline page numbers like `1, 3-5, 8`. Selections and ranges are merged and deduplicated; the default export order follows the outline. Use **Current Page Only** or **Clear Selection** as needed. The dialog shows final page numbers, pages that will use drafts, and the output format. Each batch is limited to 120 pages.
 
 Use **Move Up** and **Move Down** under **Export Order**, or choose **Restore Outline Order**. The list shows both export positions and original outline numbers. Enter page ranges using the original outline numbers. Switching formats keeps the order. Closing or completing the export discards it without changing the outline, sources, or drafts.
 
@@ -453,7 +456,7 @@ Click **Choose Save Method…** to use the system save dialog, browser download,
 
 ### Choose Where to Export
 
-After clicking **Export HTML** or **Export PDF**, or choosing pages in **Selective Export**, pick a save method. **Choose Save Location…** opens the system save dialog to choose a directory and filename for this export. Canceling does not start the export. This option requires browser support and may be unavailable in embedded browsers. You can also use **Browser Download**; to choose a destination every time, enable the corresponding setting in your browser. If no local PDF renderer is available, **Browser Download** can fall back to the print dialog, where you can select **Save as PDF**. PDFs omit speaker notes and editor controls.
+The HTML and PDF groups each offer **This Page** and **All**. Exporting all pages follows the outline order and may include Studio drafts that have not been written back. To export a subset or check which pages use drafts, use **Selective Export**. After choosing a scope, pick a save method. **Choose Save Location…** opens the system save dialog to choose a directory and filename for this export. Canceling does not start the export. This option requires browser support and may be unavailable in embedded browsers. You can also use **Browser Download**; to choose a destination every time, enable the corresponding setting in your browser. If no local PDF renderer is available, **Browser Download** can fall back to the print dialog, where you can select **Save as PDF**. PDFs omit speaker notes and editor controls.
 
 To offer a shortcut to a regular delivery directory, configure it at startup:
 
@@ -555,9 +558,10 @@ The only editable source within a page file is `<script type="application/json" 
 **Image resizing, cropping, and the clipboard.**
 
 - Under **Picture → Resize Mode**, choose **Proportional** (the default) or **Free Stretch**. Drag the bottom-right handle, use the arrow keys on it, or enter width and height in **Position and Size**. Proportional mode keeps the current frame ratio and stops both dimensions at the canvas edge. Free Stretch resizes each axis independently and stretches the visible image to fill the frame. Switching modes keeps the frame and crop coordinates unchanged and is undoable. Reopen pages written back with Free Stretch in a Studio version that supports it.
-- On the canvas or destination page, press `Ctrl/⌘+V` or click **Paste Image** to insert a PNG/JPEG from the system clipboard. The image is centered and selected; enter alt text in Properties. Larger images are scaled proportionally, with a maximum embedded size of 256,000 characters per image.
+- On the canvas or destination page, press `Ctrl/⌘+V` or click **Paste Image** to insert a PNG/JPEG from the system clipboard. The image is centered and selected; enter alt text in Properties. Larger images are scaled proportionally, with a maximum embedded size of 256,000 characters per image. Single-page writeback supports up to 66 MB (66,000,000 UTF-8 bytes of model JSON). Browser drafts have a separate quota; if Studio reports that a draft was not persisted, write it back or export a copy before leaving the page. Server-side batch writeback and export accept up to 68 MB per request; narrow the selection if it exceeds this limit.
+- Under **Picture**, choose a rounded-rectangle, ellipse, or diamond mask and adjust transparency, brightness, contrast, saturation, or blur. At 0% transparency the image is opaque. **Reset Picture Effects** leaves its size, original image, and crop intact. Uncropped masked pictures fill their frame proportionally unless Free Stretch is selected.
 - Select one image and open **Picture → Crop** in Properties. Drag the corners or enter pixels to trim from each edge, then click **Apply Crop**. In Proportional mode, the crop is displayed without distortion inside the original object frame. The original image is retained; you can cancel, reset, undo, and redo. After review, write back the draft to the page file. Playback and export use the same crop.
-- **Copy Image** puts a PNG of the visible area on the system clipboard for pasting into other apps. **Copy Objects** and `Ctrl/⌘+C` still copy editable Studio objects with the original image, crop parameters, and group relationships. **Paste Objects** uses Studio's internal clipboard.
+- **Copy Image** puts a PNG of the cropped source, without masks, filters, or stretching, on the system clipboard for pasting into other apps. **Copy Objects** and `Ctrl/⌘+C` still copy editable Studio objects with the original image, effects, crop parameters, and group relationships. **Paste Objects** uses Studio's internal clipboard.
 - Toolbar system clipboard buttons require browser support and permission. If reading is blocked, use the system paste shortcut on the canvas. Images are stored in the page model; the single-object agent proposal field allowlist is unchanged.
 
 **Current limits:** Studio does not read or write PPTX. Inline character formatting supports color and bold. Studio does not import arbitrary media or DOM, sync drafts between browsers, support live multi-user collaboration, or invoke agents automatically. The object model and protocol are deliberately small and verifiable.
