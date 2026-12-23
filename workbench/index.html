@@ -171,7 +171,10 @@
           <span id="background-status" role="status" hidden></span>
         </div>
       </details>
-      <button type="button" id="page-bands-open" aria-haspopup="dialog" hidden>页眉和页脚</button>
+      <details class="property-group" id="page-settings" hidden>
+        <summary>页面设置</summary>
+        <div class="property-fields"><button type="button" id="page-bands-open" aria-haspopup="dialog">页眉和页脚</button></div>
+      </details>
       <details class="property-group" id="selection-fields" open hidden>
         <summary>选区位置与尺寸</summary><div class="property-fields"><div class="pairs"><label class="field">X<input type="number" id="selection-x" step="1" min="0"></label><label class="field">Y<input type="number" id="selection-y" step="1" min="0"></label><label class="field">宽<input type="number" id="selection-w" step="1" min="0"></label><label class="field">高<input type="number" id="selection-h" step="1" min="0"></label></div><label class="field inline"><input id="selection-lock-ratio" type="checkbox" checked> 锁定宽高比</label></div>
       </details>
@@ -342,7 +345,21 @@
 <dialog id="page-bands-dialog" aria-labelledby="page-bands-heading">
   <form id="page-bands-form">
     <h2 id="page-bands-heading">页眉和页脚</h2>
-    <fieldset><legend>页眉</legend>
+    <div id="page-bands-preview">
+      <div id="page-bands-sheet">
+        <div class="slide" id="page-bands-slide" inert></div>
+        <button type="button" class="page-band-zone" data-band="header" aria-controls="page-band-header" aria-pressed="true"><span>页眉</span></button>
+        <button type="button" class="page-band-zone" data-band="footer" aria-controls="page-band-footer" aria-pressed="false"><span>页脚</span></button>
+        <div class="page-band-ruler" data-axis="x" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        <div class="page-band-ruler" data-axis="y" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
+        <button id="footer-position-handle" type="button" aria-label="移动页脚位置" title="拖动或按方向键移动页脚" hidden></button>
+      </div>
+    </div>
+    <div class="page-band-tabs" role="group" aria-label="页眉和页脚">
+      <button type="button" data-band="header" aria-controls="page-band-header" aria-pressed="true">页眉</button>
+      <button type="button" data-band="footer" aria-controls="page-band-footer" aria-pressed="false">页脚</button>
+    </div>
+    <fieldset id="page-band-header" aria-label="页眉">
       <label class="field">文本<input name="header-text" type="text" maxlength="200"></label>
       <div class="page-band-format">
         <label class="field">对齐<select name="header-align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label>
@@ -350,12 +367,16 @@
         <label class="field">颜色<input name="header-color" type="color"></label>
       </div>
     </fieldset>
-    <fieldset><legend>页脚</legend>
+    <fieldset id="page-band-footer" aria-label="页脚" hidden>
       <label class="field">文本<input name="footer-text" type="text" maxlength="200"></label>
       <div class="page-band-format">
         <label class="field">对齐<select name="footer-align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label>
         <label class="field">字号<input name="footer-size" type="number" min="10" max="32" required></label>
         <label class="field">颜色<input name="footer-color" type="color"></label>
+      </div>
+      <div class="pairs">
+        <label class="field">X · 横向锚点 (%)<input name="footer-x" type="number" min="5" max="95" step="1"></label>
+        <label class="field">Y · 距底部 (%)<input name="footer-y" type="number" min="0" max="80" step="1" placeholder="3"></label>
       </div>
     </fieldset>
     <p id="page-bands-status" role="status" hidden></p>

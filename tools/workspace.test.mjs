@@ -699,6 +699,11 @@ test('outline API saves guarded section metadata and keeps persisted page and st
     assert.match(projection,/<header class="deck-header" style="[^"]*text-align:right[^"]*">Shared &lt;header&gt;<\/header>/);
     assert.doesNotMatch(projection,/<footer class="deck-footer"/);
   }
+  const positioned={...pageBands,footer:{...band,text:'Footer',align:'center',x:35,y:8}};
+  assert.equal((await patch({op:'page-bands',pageBands:{...positioned,footer:{...positioned.footer,x:96}}})).status,400);
+  await edit({op:'page-bands',pageBands:positioned});
+  assert.deepEqual(current.pageBands,positioned);
+  assert.match(renderPDFSource([original],'',positioned),/<footer class="deck-footer" style="position:absolute;bottom:8%;left:0%;right:30%/);
   assert.equal(await readFile(storyFile,'utf8'),baseline);
   await edit({op:'page-bands',pageBands:{...pageBands,header:{...band,text:''}}});
   assert.equal(current.pageBands,undefined);

@@ -114,7 +114,7 @@ npm run test:browser
 
 ### 统一页眉和页脚
 
-取消对象选中后，从任一页的右侧属性点击「页眉和页脚」。填写文本、对齐、字号和颜色，再点「应用到全部」；清空对应文本可移除。设置保存在清单，画布、缩略图、放映及 HTML/PDF 导出共享这组样式，不改页面实体或草稿。启用章协作的工作区不开放此入口，已批准的导出规则不变。
+双击任一页顶部或底部的留白，直接打开页眉或页脚；也可以取消对象选中后，从右侧「属性 → 页面设置」打开「页眉和页脚」。点击预览上的区域或用「页眉／页脚」切换；文本、对齐、字号和颜色会即时预览。页脚可设 X（按对齐方式定位的横向锚点，从左侧计算）和 Y（距底部），均为页面百分比；可在预览里沿百分比标尺拖动蓝色锚点，或聚焦后用方向键微调；清空坐标恢复默认位置。清空文本可移除对应区域。点「应用到全部」后才保存，按 Esc 或「取消」退出不保存。设置保存在清单，画布、缩略图、放映及 HTML/PDF 导出共享这组样式，不改页面实体或草稿。启用章协作的工作区不开放此入口，已批准的导出规则不变。
 
 ### 批注审阅
 
@@ -433,7 +433,7 @@ Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `En
 
 ### Shared Header and Footer
 
-With no object selected, open **Header and Footer** in Properties on any page. Set text, alignment, size and color, then choose **Apply to All**. Clear either text field to remove that band. The manifest stores one shared style for the canvas, thumbnails, playback and HTML/PDF exports; page sources and drafts are untouched. This control is not available in SOP workspaces, and approved exports are unchanged.
+Double-click blank space near the top or bottom of any slide to open its header or footer directly, or, with no object selected, open **Properties → Page Settings → Header and Footer**. Click a region in the preview or switch with the **Header / Footer** buttons. Text, alignment, size, and color update the preview immediately. For the footer, set X (the alignment anchor measured from the left) and Y (distance from the bottom) as percentages of the page. Drag the blue anchor in the preview against the percentage rulers, or focus it and use the arrow keys. Clear the coordinates to restore their defaults. Clear a text field to remove that region. Only **Apply to All** saves the changes; Esc or **Cancel** discards them. The manifest stores one shared style for the canvas, thumbnails, playback and HTML/PDF exports; page sources and drafts are untouched. This control is not available in SOP workspaces, and approved exports are unchanged.
 
 ### Reviewing with Comments
 

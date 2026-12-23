@@ -6,7 +6,7 @@ import {freezeReviewPage,reviewStatusVersion} from './review.mjs';
 import {renderReviewHTML} from './review-html.mjs';
 import {mountReviewImport} from './review-import.mjs';
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,renderTextList,textListScope,setTextList,imageAdjustments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
-import {shapePresets,renderShape,renderPageBands} from './model.mjs';
+import {shapePresets,renderShape,renderPageBands,footerDefaultX} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove,resizePicture} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
@@ -544,34 +544,121 @@ async function changeOutline(body) {
   } finally {busy=false;refreshStatus();}
 }
 const pageBandsForm=$('page-bands-form'), pageBandsDialog=$('page-bands-dialog');
-let pageBandsSaving=false;
-action('page-bands-open',()=>{
-  if(busy||catalog.sop_enabled)return;
-  for(const name of ['header','footer']){
-    const band=catalog.pageBands?.[name]??{text:'',align:name==='header'?'left':'right',size:16,color:THEME.component};
-    for(const [key,value] of Object.entries(band))pageBandsForm.elements[`${name}-${key}`].value=value;
+const bandsPreview=$('page-bands-preview'), bandsSheet=$('page-bands-sheet'), bandsSlide=$('page-bands-slide');
+const bandRegions=['header','footer'], footerHandle=$('footer-position-handle');
+let pageBandsSaving=false, bandsPreviewSize, bandsReturnFocus;
+const bandField=(name,key)=>pageBandsForm.elements[`${name}-${key}`];
+function readPageBands(preview=false){
+  return Object.fromEntries(bandRegions.map(name=>{
+    const size=bandField(name,'size').valueAsNumber, text=bandField(name,'text').value.trim();
+    const band={text:preview?text.replace(/[\x00-\x1f\x7f]/g,' '):text,align:bandField(name,'align').value,
+      size:preview&&!(Number.isInteger(size)&&size>=10&&size<=32)?16:size,color:bandField(name,'color').value};
+    if(name==='footer')for(const key of ['x','y']){
+      const field=bandField(name,key);
+      if(field.value!==''&&field.validity.valid)band[key]=field.valueAsNumber;
+    }
+    return [name,band];
+  }));
+}
+function refreshBandsPreview(){
+  bandsSlide.querySelectorAll('.deck-header,.deck-footer').forEach(node=>node.remove());
+  const bands=readPageBands(true), footer=bands.footer;
+  bandField('footer','x').placeholder=String(footerDefaultX[footer.align]);
+  bandsSlide.insertAdjacentHTML('beforeend',renderPageBands(bands));
+  bandsSheet.style.setProperty('--footer-x',`${footer.x??footerDefaultX[footer.align]}%`);
+  bandsSheet.style.setProperty('--footer-y',`${footer.y??3}%`);
+}
+function fitBandsPreview(){
+  if(!pageBandsDialog.open||!bandsPreviewSize)return;
+  const {w,h}=bandsPreviewSize;
+  const style=getComputedStyle(bandsPreview);
+  const scale=Math.min((bandsPreview.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))/w,
+    (bandsPreview.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom))/h);
+  bandsSheet.style.width=`${w*scale}px`;bandsSheet.style.height=`${h*scale}px`;
+  bandsSlide.style.transform=`scale(${scale})`;
+}
+new ResizeObserver(fitBandsPreview).observe(bandsPreview);
+function selectBand(name){
+  bandsSheet.dataset.activeBand=name;
+  footerHandle.hidden=name!=='footer';
+  for(const band of bandRegions)$('page-band-'+band).hidden=band!==name;
+  for(const button of pageBandsForm.querySelectorAll('[data-band]'))button.setAttribute('aria-pressed',String(button.dataset.band===name));
+  bandField(name,'text').focus({preventScroll:true});
+}
+function moveFooterAnchor(x,y){
+  for(const [key,value] of [['x',x],['y',y]]){
+    const field=bandField('footer',key);
+    field.value=Math.max(Number(field.min),Math.min(Number(field.max),Math.round(value)));
   }
-  $('page-bands-status').hidden=true;
-  pageBandsDialog.showModal();
+  refreshBandsPreview();
+}
+let footerDrag;
+on('footer-position-handle','pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||pageBandsSaving)return;
+  const {x,y, width,height}=footerHandle.getBoundingClientRect();
+  footerDrag={id:e.pointerId,x:e.clientX-x-width/2,y:e.clientY-y-height/2,startX:e.clientX,startY:e.clientY,moved:false};
+  footerHandle.setPointerCapture(e.pointerId);
 });
+on('footer-position-handle','pointermove',e=>{
+  if(footerDrag?.id!==e.pointerId)return;
+  if(!footerDrag.moved&&Math.hypot(e.clientX-footerDrag.startX,e.clientY-footerDrag.startY)<2)return;
+  footerDrag.moved=true;
+  const {left,bottom,width,height}=bandsSheet.getBoundingClientRect();
+  moveFooterAnchor(100*(e.clientX-footerDrag.x-left)/width,100*(bottom-e.clientY+footerDrag.y)/height);
+});
+on('footer-position-handle','lostpointercapture',()=>{footerDrag=null;});
+on('footer-position-handle','keydown',e=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+  if(!delta)return;
+  e.preventDefault();
+  const {footer}=readPageBands(true);
+  moveFooterAnchor((footer.x??footerDefaultX[footer.align])+delta[0],(footer.y??3)+delta[1]);
+});
+function openPageBands(name='header',returnFocus=$('page-bands-open')){
+  if(!model||busy||previewSource||catalog.sop_enabled||pageBandsDialog.open)return;
+  for(const region of bandRegions){
+    const band=catalog.pageBands?.[region]??{text:'',align:region==='header'?'left':'right',size:16,color:THEME.component};
+    for(const [key,value] of Object.entries(band))bandField(region,key).value=value;
+  }
+  for(const key of ['x','y'])bandField('footer',key).value=catalog.pageBands?.footer[key]??'';
+  $('page-bands-status').hidden=true;
+  bandsReturnFocus=returnFocus;
+  bandsPreviewSize=canvasSize();
+  populate(bandsSlide,false,model,false);
+  pageBandsDialog.showModal();
+  fitBandsPreview();refreshBandsPreview();selectBand(name);
+}
+action('page-bands-open',()=>openPageBands());
 action('page-bands-cancel',()=>{if(!pageBandsSaving)pageBandsDialog.close();});
 on('page-bands-dialog','cancel',e=>{if(pageBandsSaving)e.preventDefault();});
+on('page-bands-dialog','close',()=>{
+  bandsSlide.replaceChildren();
+  bandsReturnFocus?.focus({preventScroll:true});
+});
+on('page-bands-form','click',e=>{
+  const button=e.target.closest('[data-band]');
+  if(button&&!pageBandsSaving)selectBand(button.dataset.band);
+});
+on('page-bands-form','input',refreshBandsPreview);
+pageBandsForm.addEventListener('invalid',e=>{
+  const name=e.target.name?.split('-')[0];
+  if(bandRegions.includes(name)&&$('page-band-'+name).hidden)selectBand(name);
+},true);
 on('page-bands-form','submit',async e=>{
   e.preventDefault();
   if(busy||pageBandsSaving)return;
-  const field=(name,key)=>pageBandsForm.elements[`${name}-${key}`].value;
-  const pageBands=Object.fromEntries(['header','footer'].map(name=>[name,{
-    text:field(name,'text').trim(),align:field(name,'align'),size:Number(field(name,'size')),color:field(name,'color')
-  }]));
-  pageBandsSaving=$('page-bands-submit').disabled=$('page-bands-cancel').disabled=true;
+  const pageBands=readPageBands();
+  const controls=[...pageBandsForm.elements].filter(el=>el.matches('button,input,select'));
+  pageBandsSaving=true;
+  controls.forEach(el=>{el.disabled=true;});
+  $('page-bands-status').hidden=true;
   try{
     await changeOutline({op:'page-bands',pageBands});
     pageBandsDialog.close();drawOutline(null);render();
-    $('page-bands-open').focus();
     announce(t('已更新全稿页眉和页脚。'));
   }catch(error){
     const status=$('page-bands-status');status.textContent=error.message;status.hidden=false;
-  }finally{pageBandsSaving=$('page-bands-submit').disabled=$('page-bands-cancel').disabled=false;}
+  }finally{pageBandsSaving=false;controls.forEach(el=>{el.disabled=false;});}
 });
 function outlineDialog(op,section,page) {
   if(busy)return;
@@ -805,7 +892,7 @@ function inspector(skip) {
   const focused=document.activeElement;
   $('object-fields').hidden=!allBoxes;$('page-fields').hidden=!!items.length;$('arrow-fields').hidden=!allArrows;
   $('selection-fields').hidden=!multiple;$('object-geometry').hidden=multiple;$('object-text').hidden=multiple;$('object-href-row').hidden=multiple||o?.type!=='text';
-  $('page-bands-open').hidden=Boolean(items.length)||previewSource||Boolean(catalog.sop_enabled);
+  $('page-settings').hidden=Boolean(items.length)||previewSource||Boolean(catalog.sop_enabled);
   $('picture-properties').hidden=previewSource||!o?.image;
   $('picture-size-mode').value=o?.imageFit??'proportional';
   objectRatio.closest('label').hidden=Boolean(o?.image);
@@ -2119,9 +2206,16 @@ on('slide','pointerup',e=>{
 on('slide','dblclick',e=>{
   const node=doubleTextClick;
   doubleTextClick=lastTextClick=null;
-  if(!node||e.button!==0||modifier(e)||e.altKey||node!==canvasObjectAt(e)||node.dataset.editId!==active()?.id)return;
-  e.preventDefault();
-  editInline(textOffsetAtPoint(node,e));
+  if(e.button!==0||modifier(e)||e.altKey)return;
+  const hit=canvasObjectAt(e);
+  if(node&&node===hit&&node.dataset.editId===active()?.id){
+    e.preventDefault();editInline(textOffsetAtPoint(node,e));return;
+  }
+  const slide=$('slide');
+  if(hit||document.elementFromPoint(e.clientX,e.clientY)!==slide)return;
+  const {top,height}=slide.getBoundingClientRect();
+  const fraction=(e.clientY-top)/height;
+  if(fraction<.1||fraction>.9)openPageBands(fraction<.1?'header':'footer',slide);
 });
 const textControl=el=>el instanceof Element&&(el.isContentEditable||el.matches('input,textarea,select'));
 const objectFocus=el=>el===document.body||$('slide').contains(el)||layerList.contains(el)||$('ribbon').contains(el);

@@ -1,6 +1,11 @@
 // Source strings are Studio chrome only. Never pass slide or comment content as keys.
 // Rows: Simplified Chinese, English, Traditional Chinese (omitted if unchanged).
 const messages=new Map([
+  ["移动页脚位置","Move footer anchor","移動頁尾位置"],
+  ["拖动或按方向键移动页脚","Drag or use arrow keys to move the footer","拖曳或按方向鍵移動頁尾"],
+  ["页面设置","Page Settings","頁面設定"],
+  ["X · 横向锚点 (%)","X · Horizontal anchor (%)","X · 水平錨點 (%)"],
+  ["Y · 距底部 (%)","Y · From bottom (%)","Y · 距底部 (%)"],
   ["页眉和页脚","Header and Footer","頁首和頁尾"],
   ["页眉","Header","頁首"],
   ["页脚","Footer","頁尾"],

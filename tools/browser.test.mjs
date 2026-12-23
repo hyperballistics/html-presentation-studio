@@ -2071,13 +2071,66 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   const field=name=>dialog.locator(`[name="${name}"]`);
   const bytes=await Promise.all([saved(root,first),saved(root,second)]);
   await el(page,'slide').press('Escape');
+  const bandsTab=name=>dialog.locator(`.page-band-tabs [data-band="${name}"]`);
+  const preview=el(page,'page-bands-slide');
+  const slide=el(page,'slide'), manifest=()=>readFile(join(root,'deck.manifest.json'),'utf8');
+  const initialManifest=await manifest();
+  async function doubleClickMargin(fraction){
+    const point=await slide.evaluate((node,fraction)=>{
+      const {top,left,width,height}=node.getBoundingClientRect(), y=top+height*fraction;
+      for(const x of [.1,.3,.5,.7,.9].map(part=>left+width*part))
+        if(document.elementFromPoint(x,y)===node)return {x,y};
+    },fraction);
+    assert.ok(point,'a blank area is available at the page edge');
+    await page.mouse.dblclick(point.x,point.y);
+  }
+  await doubleClickMargin(.05);
+  await dialog.waitFor();
+  assert.ok(await field('header-text').evaluate(node=>node===document.activeElement));
+  await field('header-text').fill('未应用的页眉');
+  assert.equal(await preview.locator('.deck-header').textContent(),'未应用的页眉');
+  assert.equal(await slide.locator('.deck-header').count(),0);
+  assert.equal(await manifest(),initialManifest);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await manifest(),initialManifest);
+  assert.equal(await openBands.isVisible(),false);
+  await el(page,'page-settings').locator('summary').click();
   await openBands.click();
+  assert.equal(await field('header-text').inputValue(),'');
   await field('header-text').fill('统一页眉 <标题>');
   await field('header-align').selectOption('center');
   await field('header-size').fill('20');
+  await bandsTab('footer').click();
+  assert.ok(await field('footer-text').evaluate(node=>node===document.activeElement));
   await field('footer-text').fill('统一页脚');
   await field('footer-color').fill('#065fa9');
-  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'page-bands.png'),animations:'disabled'});
+  assert.equal(await field('footer-x').getAttribute('placeholder'),'95');
+  const handle=el(page,'footer-position-handle'), sheet=el(page,'page-bands-sheet');
+  assert.equal(await sheet.locator('.page-band-ruler:visible').count(),2);
+  const target=await sheet.boundingBox(), grip=await handle.boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
+  await page.mouse.down();
+  await page.mouse.move(target.x+target.width*.84,target.y+target.height*.88,{steps:5});
+  await page.mouse.up();
+  assert.equal(await field('footer-x').inputValue(),'84');
+  assert.equal(await field('footer-y').inputValue(),'12');
+  await handle.press('ArrowUp');
+  assert.equal(await field('footer-y').inputValue(),'13');
+  await handle.press('ArrowDown');
+  assert.equal(await manifest(),initialManifest);
+  const position=node=>node.evaluate(el=>[el.style.right,el.style.bottom]);
+  assert.deepEqual(await position(preview.locator('.deck-footer')),['16%','12%']);
+  assert.equal(await el(page,'page-bands-sheet').evaluate(el=>el.style.getPropertyValue('--footer-x')),'84%');
+  assert.equal(await preview.locator('.deck-header').evaluate(node=>node.style.fontSize),'20px');
+  assert.equal(await preview.locator('.deck-footer').evaluate(node=>node.style.color),'rgb(6, 95, 169)');
+  if(process.env.STUDIO_EXPORT_PREVIEW){
+    await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'page-bands.png'),animations:'disabled'});
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:390,height:700});
+    await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'page-bands-narrow.png'),animations:'disabled'});
+    await page.setViewportSize(viewport);
+  }
   await el(page,'page-bands-submit').click();
   await dialog.waitFor({state:'hidden'});
   const header=el(page,'slide').locator('.deck-header'), footer=el(page,'slide').locator('.deck-footer');
@@ -2087,8 +2140,18 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   assert.deepEqual(footerStyle,['统一页脚','right','16px','rgb(6, 95, 169)']);
   await go(page,second);
   assert.deepEqual(await styles(footer),footerStyle);
-  await openBands.click();
+  assert.deepEqual(await position(footer),['16%','12%']);
+  await doubleClickMargin(.95);
+  await dialog.waitFor();
+  assert.ok(await field('footer-text').evaluate(node=>node===document.activeElement));
+  assert.equal(await field('footer-x').inputValue(),'84');
+  assert.equal(await field('footer-y').inputValue(),'12');
   await field('footer-text').fill('从第二页统一修改');
+  await dialog.locator('.page-band-zone[data-band=header]').click();
+  assert.ok(await field('header-text').evaluate(node=>node===document.activeElement));
+  await field('header-text').fill('');
+  assert.equal(await preview.locator('.deck-header').count(),0);
+  assert.equal(await header.textContent(),'统一页眉 <标题>');
   await el(page,'page-bands-submit').click();
   await dialog.waitFor({state:'hidden'});
   await go(page,first);
@@ -2096,12 +2159,14 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   await page.reload();
   await footer.waitFor();
   assert.equal(await footer.textContent(),'从第二页统一修改');
+  assert.equal(await header.count(),0);
+  assert.deepEqual(await position(footer),['16%','12%']);
   assert.deepEqual(await Promise.all([saved(root,first),saved(root,second)]),bytes);
   await el(page,'export-all-html').click();
   const pending=page.waitForEvent('download');
   await el(page,'choose-export-download').click();
   const html=await readFile(await (await pending).path(),'utf8');
-  assert.equal((html.match(/<footer class="deck-footer"[^>]*>从第二页统一修改<\/footer>/g)??[]).length,2);
+  assert.equal((html.match(/<footer class="deck-footer"[^>]*bottom:12%;left:5%;right:16%[^>]*>从第二页统一修改<\/footer>/g)??[]).length,2);
 });
 
 regression('wheel-zoom-and-middle-drag-object',async({open})=>{

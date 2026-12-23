@@ -478,16 +478,22 @@ export function pageBackgroundStyle(page) {
     backgroundPosition:page.backgroundImage?'center':'',backgroundRepeat:page.backgroundImage?'no-repeat':''};
 }
 /** @typedef {{text:string,align:'left'|'center'|'right',size:number,color:string}} PageBand */
-/** @typedef {{header:PageBand,footer:PageBand}} PageBands */
+/** @typedef {{header:PageBand,footer:PageBand & {x?:number,y?:number}}} PageBands */
+export const footerDefaultX={left:5,center:50,right:95};
 /** @param {any} bands @returns {PageBands} */
 export function validatePageBands(bands){
   if(!bands||Object.keys(bands).length!==2)throw new Error('页眉页脚格式无效。');
-  for(const band of [bands.header,bands.footer]){
-    if(!band||Object.keys(band).length!==4||typeof band.text!=='string'||band.text.length>200||
+  for(const [region,band] of [['header',bands.header],['footer',bands.footer]]){
+    const keys=region==='footer'?['text','align','size','color','x','y']:['text','align','size','color'];
+    if(!band||Object.keys(band).some(key=>!keys.includes(key))||typeof band.text!=='string'||band.text.length>200||
       /[\x00-\x1f\x7f]/.test(band.text)||!['left','center','right'].includes(band.align)||
       !Number.isInteger(band.size)||band.size<10||band.size>32||!isHexColor(band.color)){
       throw new Error('页眉页脚格式无效。');
     }
+  }
+  for(const [key,min,max] of /** @type {const} */ ([['x',5,95],['y',0,80]])){
+    const value=bands.footer[key];
+    if(value!==undefined&&(!Number.isInteger(value)||value<min||value>max))throw new Error('页脚坐标无效。');
   }
   return bands;
 }
@@ -499,7 +505,14 @@ export function renderPageBands(bands){
     const {text,align,size,color}=bands[region];
     if(!text)return '';
     const edge=region==='header'?'top':'bottom';
-    const style=`position:absolute;${edge}:3%;left:5%;right:5%;font:${size}px ${FONTS.sans};line-height:1.2;color:${color};text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none`;
+    const x=region==='footer'?bands.footer.x:undefined, y=region==='footer'?bands.footer.y??3:3;
+    let left=5,right=5;
+    if(x!==undefined&&x!==footerDefaultX[align]){
+      if(align==='left'){left=x;right=Math.min(5,(100-x)/2);}
+      else if(align==='right'){left=Math.min(5,x/2);right=100-x;}
+      else {const half=Math.min(45,x,100-x);left=x-half;right=100-x-half;}
+    }
+    const style=`position:absolute;${edge}:${y}%;left:${left}%;right:${right}%;font:${size}px ${FONTS.sans};line-height:1.2;color:${color};text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none`;
     return `<${region} class="deck-${region}" style="${escape(style)}">${escape(text)}</${region}>`;
   }).join('');
 }

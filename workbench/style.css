@@ -509,10 +509,42 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 #text-list-actions button{width:auto;min-width:0;padding:4px;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.25}
 .inline-list-marker[data-number]{min-width:2.2em}
 
-#page-bands-dialog{max-width:min(420px,calc(100% - 24px))}
-#page-bands-form{display:grid;gap:14px}
-#page-bands-form fieldset{display:grid;gap:8px;border-block-start:1px solid var(--line);padding-block-start:6px}
-#page-bands-form legend{padding-inline-end:8px;font-weight:650}
+#page-bands-dialog{width:min(650px,calc(100% - 24px));max-width:100%;max-height:calc(100dvh - 24px);overflow:auto}
+#page-bands-form{display:grid;gap:12px}
+#page-bands-form h2{margin:0}
+#page-bands-preview{display:grid;place-items:center;height:clamp(154px,40dvh,350px);min-width:0;padding:24px 12px 12px 34px;background:var(--stage);border-radius:8px;overflow:hidden}
+#page-bands-sheet{position:relative;isolation:isolate;box-shadow:0 2px 12px #162b4629}
+.page-band-ruler{position:absolute;color:var(--muted);font:10px/1 ui-monospace,monospace;pointer-events:none}
+.page-band-ruler[data-axis=x]{left:0;right:0;bottom:100%;height:19px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 5%) left bottom/100% 4px no-repeat}
+.page-band-ruler[data-axis=y]{top:0;bottom:0;right:100%;width:30px;border-right:1px solid var(--line);background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 5%) right bottom/4px 100% no-repeat}
+.page-band-ruler span{position:absolute;--mark:0%}
+.page-band-ruler span:nth-child(2){--mark:25%}
+.page-band-ruler span:nth-child(3){--mark:50%}
+.page-band-ruler span:nth-child(4){--mark:75%}
+.page-band-ruler span:nth-child(5){--mark:100%}
+.page-band-ruler[data-axis=x] span{left:var(--mark);translate:-50% 0}
+.page-band-ruler[data-axis=y] span{top:var(--mark);right:7px;translate:0 -50%}
+#page-bands-sheet[data-active-band=footer] .page-band-ruler::after{content:'';position:absolute;background:var(--accent)}
+#page-bands-sheet .page-band-ruler[data-axis=x]::after{left:var(--footer-x);bottom:0;width:2px;height:7px}
+#page-bands-sheet .page-band-ruler[data-axis=y]::after{right:0;bottom:var(--footer-y);width:7px;height:2px}
+#footer-position-handle{position:absolute;z-index:1;left:var(--footer-x);bottom:var(--footer-y);translate:-50% 50%;width:24px;height:24px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none}
+#footer-position-handle::after{content:'';width:10px;height:10px;border:2px solid white;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#footer-position-handle:is(:hover,:focus-visible){background:var(--soft)}
+#footer-position-handle:active{cursor:grabbing}
+#page-bands-slide{position:absolute;inset:0;pointer-events:none}
+#page-bands-slide>.object,#page-bands-slide>svg{opacity:.42}
+.page-band-zone{position:absolute;left:0;right:0;width:100%;height:13%;min-height:20px;padding:0 5%;border:0;border-radius:0;background:transparent;color:var(--accent);text-align:left}
+.page-band-zone[data-band=header]{top:0;border-bottom:1px dashed currentColor}
+.page-band-zone[data-band=footer]{bottom:0;border-top:1px dashed currentColor}
+.page-band-zone[aria-pressed=false]:not(:hover,:focus-visible){color:var(--muted);border-color:transparent}
+.page-band-zone:enabled:hover,.page-band-zone:focus-visible{background:transparent}
+.page-band-zone span{position:absolute;left:5%;top:100%;padding:1px 5px;background:var(--surface);border-radius:0 0 4px 4px;font-size:11px}
+.page-band-zone[data-band=footer] span{top:auto;bottom:100%;border-radius:4px 4px 0 0}
+.page-band-zone[aria-pressed=false]:not(:hover,:focus-visible) span{visibility:hidden}
+.page-band-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--stage);padding:3px;border-radius:8px}
+.page-band-tabs button{border-color:transparent;background:transparent}
+.page-band-tabs button[aria-pressed=true]{border-color:var(--line);background:var(--surface);color:var(--accent)}
+#page-bands-form fieldset:not([hidden]){display:grid;gap:8px;min-width:0}
 .page-band-format{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
 .page-band-format input{min-width:0;width:100%}
 #toggle-range-bold[aria-pressed=mixed],[data-toggle=bold][aria-pressed=mixed]{background:var(--soft);border-style:dashed}
