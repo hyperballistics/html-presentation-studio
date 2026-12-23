@@ -125,7 +125,7 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
         const title=single?.title??current.manifest.title;
         const assets=await embeddedFonts(root,{licenses:true});
         let html;
-        try{html=await renderReviewHTML(snapshots,{title,...assets},{workspaceId,seeds});}
+        try{html=await renderReviewHTML(snapshots,{title,...assets,pageBands:current.manifest.pageBands},{workspaceId,seeds});}
         catch(e){throw httpError(400,e.message);}
         return send(201,{file:await exports.save(single?.id??'slides-selection','html',html)});
       }
@@ -163,10 +163,10 @@ export async function makeServer(root=fileURLToPath(new URL('..',import.meta.url
           if(!pdf){
             const assets=await embeddedFonts(root,{licenses:true});
             const single=models.length===1?models[0]:null;
-            const html=renderDeckHTML(models,{title:single?.title??current.manifest.title,...assets});
+            const html=renderDeckHTML(models,{title:single?.title??current.manifest.title,...assets,pageBands:current.manifest.pageBands});
             return send(201,{file:await exports.save(single?.id??'slides-selection','html',html)});
           }
-          const bytes=await exportPDF(root,models), stem=selected?'slides-selection':'slides';
+          const bytes=await exportPDF(root,models,{pageBands:current.manifest.pageBands}), stem=selected?'slides-selection':'slides';
           if(exports&&searchParams.get('delivery')!=='browser')return send(201,{file:await exports.save(stem,'pdf',bytes)});
           res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${stem}.pdf"`});
           res.end(bytes);return;

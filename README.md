@@ -112,6 +112,10 @@ npm run test:browser
 - **− / ＋** 调节画布缩放，点百分比恢复 **100%**，点 **适合** 自动匹配窗口。放大后用画布滚动条浏览。缩放只改变编辑视图，不改对象、草稿或导出；审阅始终适合屏幕。
 - HTML 保留相应画布尺寸；本机 Chromium PDF 导出支持逐页纸型和方向，允许同一 PDF 混用。浏览器打印回退可能受浏览器与打印设置限制；需保留混合纸型时优先用内置/CLI PDF 导出。
 
+### 统一页眉和页脚
+
+取消对象选中后，从任一页的右侧属性点击「页眉和页脚」。填写文本、对齐、字号和颜色，再点「应用到全部」；清空对应文本可移除。设置保存在清单，画布、缩略图、放映及 HTML/PDF 导出共享这组样式，不改页面实体或草稿。启用章协作的工作区不开放此入口，已批准的导出规则不变。
+
 ### 批注审阅
 
 点顶部「批注」将右栏切换为当前页讨论，再点一次返回属性。点列表里的对象名或画布上的编号可以相互定位，不改变编辑选区。点「新建」才打开输入框；单选对象时默认批注该对象，也可改选整页或其他对象。展开讨论可回复、解决或重新打开。返回「属性」会隐藏画布批注标记，未发送的文字仍保留。对象移除后，讨论仍会显示并标记「原对象不存在」。
@@ -119,7 +123,7 @@ npm run test:browser
 发布批注后自动保存到工作区的 `.runtime/reviews/`，刷新或重启仍可查看。批注不会修改页模型、草稿或章级审批，也不随 Git 同步。
 
 1. **发稿。** Studio 普通 HTML 导出（包括条件导出）默认勾选「允许批注」。打开后按单页等比放映，底栏支持翻页和全屏，点击页码可在浮层中跳页；左右方向键可翻页，输入批注时不抢按键。审阅面板默认收起，展开时与当前页分开显示。关闭脚本仍可顺序浏览。取消勾选可生成纯展示件。默认不携带已有批注；只有勾选「携带已有批注」才会随所选页面分享。文件不包含讲者备注或工作区路径。PDF、命令行导出、SOP 批准版和冲突草稿另存保持原样。
-2. **离线反馈。** 用浏览器打开本地 HTML，从底栏展开「审阅批注」，选择「整页」或点击画布上的对象定位。关闭批注不换页、不清空输入；有未发送内容时，跳页会返回批注输入框。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。原文件不变；未下载的批注仅在当前窗口，不会自动恢复。
+2. **离线反馈。** 用浏览器打开本地 HTML，从底栏展开「审阅批注」，选择「整页」或点击画布上的对象定位。关闭批注不换页、不清空输入；有未发送内容时，跳页会返回批注输入框。可以添加、回复、解决或重开。点「下载带批注副本」或「仅下载反馈 JSON」交回 Studio。底栏点「保存 HTML」，选择「保存本页」或「保存全部」。两者都另存为单个离线 HTML，只携带该范围的批注。浏览器支持时打开系统「另存为」，否则使用下载。原文件不变；未保存的批注仅在当前窗口，不会自动恢复。
 3. **回收。** 在 Studio 的「批注 → ⋯ → 导入审阅反馈」选择 HTML 或 JSON，核对预检后按页选择合并。可以分批合并；勾选不会被重置。确认时只重验本次所选页，若其源或批注已变化，须重新预检。重复操作跳过，状态冲突不覆盖。磁盘未见对象的反馈仍保留在该页；缺页反馈显示在「缺页归档」，恢复同一页 ID 后回到页内。外工作区只能预览。写入按页原子执行，发生 I/O 失败时已保存页保留，可继续合并未写入的页。
 4. **迁移。** 搬迁同一工作区时复制 `.studio-review.json` 和 `.runtime/reviews/`，分别保留审阅身份和已存批注。用模板新建独立项目时不要复制这两个位置。
 
@@ -158,8 +162,9 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 
 ### 框选、组合与快捷键
 
+- 在画布上按住 `Ctrl` 或 `⌘` 滚轮可围绕指针缩放视图；直接滚轮仍滚动画布。按住鼠标中键拖对象可移动单个、已选多个或组合。圆形尺寸手柄支持方向键微调；文本框在未锁定宽高比时还有独立调宽和调高的边点。单个形状或文本框可在「位置与尺寸」锁定宽高比。
 - 用鼠标从画布或编辑区的空白处拖框，选中与框相交的对象。拖动可越过画布边缘，也可在框选时滚动编辑区以覆盖原先不可见的对象。画布和图层选中同步；按住 `Shift`（也可用 `Ctrl` / `⌘`）点击对象或图层可增减选择，`Shift` 拖框可追加，`Ctrl/⌘+A` 全选。也可直接在图层中加选。
-- 多选后点「组合」（`Ctrl/⌘+G`）；选中任一成员就选中整组。「取消组合」（`Ctrl/⌘+Shift+G`）恢复独立选择。拖任一选中成员移动，拖选框右下角等比缩放，也可在属性输入选区位置和尺寸。组合不改变层序，组内成员仍可在图层中单独排序；已连接的箭头端点始终跟随对应锚点。
+- 多选后点「组合」（`Ctrl/⌘+G`）；选中任一成员就选中整组。「取消组合」（`Ctrl/⌘+Shift+G`）恢复独立选择。拖任一选中成员移动。拖选框右下角、聚焦手柄后按方向键，或在「属性 → 选区位置与尺寸」输入宽高，都可缩放组合或多选。默认勾选「锁定宽高比」；取消勾选后，宽高独立调整，文字字号、线宽和图片自身的适应方式不变。组合不改变层序；已连接的箭头端点仍跟随对应锚点。
 - 右侧「属性」可整栏收起；切页或换选区不会自动打开。展开后，未选择对象时显示页面背景与切换动画，选中对象时显示相关属性与点击动画。点组标题（或聚焦后按 `Enter` / `Space`）独立展开，例如「位置与尺寸」「形状边框」；同一浏览器、同一工作区会记住各组的状态。
 - 属性栏只显示多选成员共有的设置。批量改样式不会覆盖各自的文字，文字和箭头端点仅能单独编辑。部分样式值不同时，修改某项会把该项统一应用到选区。
 - 在右侧「属性 → 文本」选中文字后，改色或加粗只影响所选片段；没有选中文字时，统一修改整个文本框，并覆盖同类局部样式。字形区的 **B** 和「文字色」遵循同一规则。点「恢复默认」可清除当前范围的局部颜色，让文字重新使用文本框的默认颜色。样式可撤销，并随草稿、写回、播放与导出保留。
@@ -179,7 +184,7 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 
 ### 页码与分节
 
-在「大纲 → 页码」点「＋ 分节」新增分节，点分节标题折叠或展开，刷新后保留。分节右侧可以新增页面、改名或移除空分节；移除不会删目录和文件。拖动页面右边的手柄可在分节内或跨分节排序。放在目标页上半部插到它前面，下半部插到它后面。放在另一节的标题上追加到该节末尾，也可拖入空分节或已折叠的分节。键盘可聚焦手柄，按 `Alt+↑` / `Alt+↓` 按大纲顺序移动，遇到相邻分节的页面时可跨节。跨节移动会迁移实体文件，保留页 ID、源版本和浏览器草稿。大纲修改会保存清单并同步叙事索引，旧清单和叙事索引保存在 `.runtime/history/`。
+在「大纲 → 页码」点「＋ 分节」新增分节，点分节标题折叠或展开，刷新后保留。分节右侧可以新增页面、改名或移除空分节；移除不会删目录和文件。拖动页面右边的手柄可在分节内或跨分节排序。先点起始页，再按住 Shift 点另一页，可按大纲顺序连续选择（包括跨分节），不会切换画布到末页。拖动任一高亮缩略图或它的手柄即可整批移动，组内顺序不变。聚焦缩略图时也可按 Shift+Enter 扩展，按 Esc 清除选页。放在目标页上半部插到它前面，下半部插到它后面。放在另一节的标题上追加到该节末尾，也可拖入空分节或已折叠的分节。键盘可聚焦手柄，按 `Alt+↑` / `Alt+↓` 按大纲顺序移动单页或已选页面，遇到相邻分节的页面时可跨节。跨节移动会迁移实体文件，保留页 ID、源版本和浏览器草稿。大纲修改会保存清单并同步叙事索引，旧清单和叙事索引保存在 `.runtime/history/`。
 
 浏览器与 CLI 新增页面都创建独立 HTML、备份旧清单和索引，并同步新增 `STORYLINE.md` 页行。拖动时同步索引行序，不自动改叙事文案。索引的页行必须在一张连续的表内，使用一致的换行、按清单顺序排列；新增或调序后仍需由作者复核内容和承接。不要在服务运行时从其他客户端手改清单或索引。
 
@@ -191,7 +196,9 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 
 拖动大纲中图层右侧的手柄调整叠放顺序，列表上方对应画布前方；组合成员显示组标记，不改变原层序。也可以选中图层后用「上移一层／下移一层」，或聚焦手柄后按 `↑` / `↓`。重排可以撤销，并会随草稿保存。
 
-### 箭头连接
+### 图形与箭头连接
+
+点击工具栏「图形」打开图库，选择块箭头或基本图形即可插入。块箭头包括四向、双向、转角、弧形及燕尾；基本图形包括三角形、菱形、六边形、五角星、平行四边形及文档图形。它们是可编辑的矢量对象，可修改填充、边框和尺寸，随放映及 HTML/PDF 导出。块箭头本身不是连接线；需要跟随其他对象移动的线条时，用「插入线条」。
 
 在工具栏选线条样式，再点「插入线条」：直线和折线均支持无箭头、单箭头、双箭头。选中后可在右侧「线条」切换样式并调整颜色、粗细，端点和连接对象保持不变。拖动「折」或聚焦它后用方向键调整折线中段；两端在同一水平线或垂直线上时，中段收成一条直线。
 
@@ -424,6 +431,10 @@ Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `En
 - Use **− / +** to zoom, click the percentage to reset to **100%**, or click **Fit** to match the viewport. Use the canvas scrollbars when zoomed in. Zoom affects only the editing view, not objects, drafts, or exports. Review always fits the screen.
 - HTML preserves each page's canvas size. Local Chromium renders mixed paper sizes and orientations into one PDF. Browser print fallback depends on the browser and print settings; use direct PDF export or the CLI to preserve mixed sizes.
 
+### Shared Header and Footer
+
+With no object selected, open **Header and Footer** in Properties on any page. Set text, alignment, size and color, then choose **Apply to All**. Clear either text field to remove that band. The manifest stores one shared style for the canvas, thumbnails, playback and HTML/PDF exports; page sources and drafts are untouched. This control is not available in SOP workspaces, and approved exports are unchanged.
+
 ### Reviewing with Comments
 
 Click **Comments** in the top toolbar to switch the sidebar to the current page’s discussions. Click it again to return to Properties. Object names in the list and numbered pins on the canvas link to each other without changing the edit selection. Click **New** to compose a comment on the selected object, the whole page, or another object. Expand a discussion to reply, resolve, or reopen it. Switching back to **Properties** hides the pins but keeps unsent text. If an object is removed, its comments stay visible and the target is marked as missing.
@@ -431,7 +442,7 @@ Click **Comments** in the top toolbar to switch the sidebar to the current page�
 Posted comments are saved in the workspace's `.runtime/reviews/` directory and survive browser reloads and server restarts. They do not change slide models, drafts, or chapter approvals, and are not synced by Git.
 
 1. **Share.** Ordinary Studio HTML exports, including Selective Export, have **Allow Comments** enabled by default. They open in a fit-to-window, single-slide player with previous/next and fullscreen controls. Click the page count to open the page picker. The arrow keys turn pages without interrupting comment entry. The review panel starts collapsed and opens alongside the slide without covering it. With scripting disabled, the slides remain readable in order. Uncheck it for a view-only file. Existing comments are shared for the selected pages only if you check **Include Existing Comments**. The file contains no speaker notes or workspace paths. PDF, CLI exports, SOP-approved exports, and conflict draft copies are unchanged.
-2. **Review offline.** Open the local HTML in a browser, open **Review Comments** from the bottom bar, then select **Whole Page** or click an object on the slide to locate it. Closing the panel keeps the current slide and input; attempting to change pages with unsent text returns focus to the comment field. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. The original file is unchanged; edits not downloaded are held only in the current window.
+2. **Review offline.** Open the local HTML in a browser, open **Review Comments** from the bottom bar, then select **Whole Page** or click an object on the slide to locate it. Closing the panel keeps the current slide and input; attempting to change pages with unsent text returns focus to the comment field. Add comments, reply, resolve, or reopen. Return a **Download Commented Copy** HTML or **Download Feedback JSON Only** file to Studio. In the bottom bar, choose **Save HTML** (保存 HTML), then **Save This Page** or **Save All**. Both create one offline HTML file with comments for that scope. The browser opens its system save dialog when supported and downloads otherwise. The original file is unchanged; unsaved comments are held only in the current window.
 3. **Import.** Under **Comments → ⋯ → Import Review Feedback**, select HTML or JSON, check the preview, and choose which pages to merge. You can merge in batches without resetting the selection. Studio revalidates only the selected pages when you confirm; run Preview again if their sources or comments have changed. Duplicates are skipped and conflicting status changes are not overwritten. Feedback stays with its page even when the object is absent from the saved source. Feedback for a missing page appears in **Missing Page Archive** and returns to that page if its ID is restored. Other workspaces' files are preview-only. Writes are atomic per page: an I/O failure preserves pages already saved and lets you retry the rest.
 4. **Move a workspace.** Keep `.studio-review.json` and `.runtime/reviews/` with the workspace to preserve its review identity and saved comments, respectively. Do not carry them into a new project made from the template.
 
@@ -470,8 +481,9 @@ UI exports can include browser drafts and do not write back to source. Studio ca
 
 ### Marquee Selection, Groups, and Shortcuts
 
+- Hold `Ctrl` or `⌘` and scroll over the canvas to zoom around the pointer; scrolling without a modifier still pans the canvas. Drag with the middle mouse button to move an object, selection or group. The round resize handle supports arrow keys. Unlocked text boxes also have separate width and height handles. For a single shape or text box, set **Lock aspect ratio** under **Position and Size**.
 - Drag a marquee from an empty area on the canvas or in the editor to select intersecting objects. You can drag past the canvas edges or scroll the editor during the drag to reach objects outside the original viewport. Canvas and layer selections stay in sync. `Shift`-click (or `Ctrl`/`⌘`-click) an object or layer to toggle it, `Shift`-drag to add a marquee selection, and `Ctrl/⌘+A` to select all. You can also extend the selection directly in the Layers list.
-- With several objects selected, click **Group** (`Ctrl/⌘+G`). Selecting one member selects the group. **Ungroup** (`Ctrl/⌘+Shift+G`) restores independent selection. Drag any selected member to move the selection, drag the bottom-right handle to scale proportionally, or enter its position and dimensions in Properties. Grouping does not reorder layers; members can still be reordered individually. Connected arrow endpoints follow their anchors.
+- With several objects selected, click **Group** (`Ctrl/⌘+G`). Selecting one member selects the group. **Ungroup** (`Ctrl/⌘+Shift+G`) restores independent selection. Drag any selected member to move it. Resize a group or multi-selection by dragging the bottom-right handle, pressing arrow keys on the focused handle, or entering dimensions in **Properties → Selection Position and Size**. **Lock aspect ratio** is on by default. Turn it off to adjust width and height independently without changing font size, stroke widths, or individual picture fit modes. Grouping does not reorder layers. Connected endpoints still follow their anchors.
 - The whole **Properties** panel can be collapsed and stays closed when the page or selection changes. When open, it shows page background and transition settings if nothing is selected, or object properties and click animation settings when objects are selected. Click a group heading, or focus it and press `Enter` / `Space`, to toggle groups such as **Position and Size** or **Shape Border**. Each browser remembers group states for each workspace.
 - Properties shows only settings common to all selected objects. Batch styling keeps each object's text intact. Text and arrow endpoints can only be edited individually. Changing a property whose values differ applies one value to the selection.
 - Select text in **Properties → Text** to recolor or bold just that range. With no text selected, the change applies to the whole text box and replaces overrides of the same kind. The **B** button and **Text Color** follow the same rule. Use **Restore Default** to clear local color in the current range and fall back to the text box color. Formatting is undoable and preserved in drafts, writeback, playback, and export.
@@ -491,7 +503,7 @@ A background image is not an object: it uses no layer, is excluded from marquee 
 
 ### Pages and Sections
 
-Use **Outline → Pages → + Section** to add a section. Click a section heading to collapse or expand it; refreshing remembers that state. Section controls let you add a page, rename the section, or remove an empty section without deleting its directory or files. Drag the handle beside a page to reorder it within or across sections. Drop onto the upper or lower half of a page row to insert before or after it. Drop onto another section's heading to append, including to empty or collapsed sections. With a handle focused, use `Alt+↑` / `Alt+↓` to move the page in outline order, including across sections when the neighboring page is in a different section. Cross-section moves relocate the page source file but preserve its ID, source revision, and browser draft. Outline changes update the manifest and storyline index, with prior versions backed up in `.runtime/history/`.
+Use **Outline → Pages → + Section** to add a section. Click a section heading to collapse or expand it; refreshing remembers that state. Section controls let you add a page, rename the section, or remove an empty section without deleting its directory or files. Drag the handle beside a page to reorder it within or across sections. Click the starting page, then Shift-click another page to select a contiguous range in outline order, including across sections, without opening the second page on the canvas. Drag any highlighted thumbnail or its handle to move the range as a block in its original order. With a thumbnail focused, use Shift+Enter to extend the range or Esc to clear it. Drop onto the upper or lower half of a page row to insert before or after it. Drop onto another section's heading to append, including to empty or collapsed sections. With a handle focused, use `Alt+↑` / `Alt+↓` to move the page or selected range in outline order, including across sections when the neighboring page is in a different section. Cross-section moves relocate the page source file but preserve its ID, source revision, and browser draft. Outline changes update the manifest and storyline index, with prior versions backed up in `.runtime/history/`.
 
 Adding pages in the browser or CLI creates standalone HTML files, backs up the manifest and index, and adds rows in `STORYLINE.md`. Dragging updates index order without rewriting narrative. Index rows must form one continuous table with consistent line endings and follow manifest order. The author still needs to review content and transitions after additions or reordering. Do not hand-edit the manifest or index in another client while Studio is running.
 
@@ -503,7 +515,9 @@ Click **×** beside a page and confirm to delete it. At least one page must rema
 
 Drag the handle beside a layer in the Outline to change stacking order. Items higher in the list are in front. Group membership is marked without changing the original order. You can also select a layer and use **Move Up One Layer** or **Move Down One Layer**, or focus its handle and press `↑` / `↓`. Reordering is undoable and saved in the draft.
 
-### Arrow Connections
+### Shapes and Arrow Connections
+
+Open **Shapes** on the toolbar and choose a block arrow or basic shape. The gallery includes four directions, bidirectional, bent, curved, and chevron arrows, plus triangles, diamonds, hexagons, stars, parallelograms, and document shapes. These editable vectors retain their fill, border, and dimensions in playback and HTML/PDF exports. A block arrow is not a connector; choose **Insert Line** for endpoints that follow other objects.
 
 Choose a style in the toolbar and click **Insert Line**. Straight and elbow connectors each support no arrowheads, a single arrowhead, or arrowheads at both ends. The **Line** properties let you switch styles without losing endpoints or connections and set the stroke color and width. Drag the bend handle or use its arrow keys to shift the middle segment. When both endpoints share an X or Y coordinate, the elbow collapses to a straight line.
 

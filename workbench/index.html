@@ -10,6 +10,7 @@
   <symbol id="icon-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2m-7-2v14m-4 0h8"/></symbol>
   <symbol id="icon-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/></symbol>
   <symbol id="icon-ellipse" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+  <symbol id="icon-shapes" viewBox="0 0 24 24"><path d="m7.5 3.5 5 9h-10z"/><circle cx="16.5" cy="16" r="4.5"/></symbol>
   <symbol id="icon-elbow" viewBox="0 0 24 24"><path d="M3 18h8V6h9m-4-4 4 4-4 4"/></symbol>
   <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="m5 19 14-14m-8 0h8v8"/></symbol>
   <symbol id="icon-forward" viewBox="0 0 24 24"><path d="m8 8 4-4 4 4m-4-4v11M5 20h14"/></symbol>
@@ -83,6 +84,7 @@
       <button type="button" id="add-text"><svg class="ui-icon" aria-hidden="true"><use href="#icon-text"/></svg>文本框</button>
       <button type="button" id="add-rect"><svg class="ui-icon" aria-hidden="true"><use href="#icon-rect"/></svg>矩形</button>
       <button type="button" id="add-ellipse"><svg class="ui-icon" aria-hidden="true"><use href="#icon-ellipse"/></svg>圆形</button>
+      <button type="button" id="open-shapes" popovertarget="shape-gallery"><svg class="ui-icon" aria-hidden="true"><use href="#icon-shapes"/></svg>图形<span aria-hidden="true">▾</span></button>
       <button type="button" id="add-arrow"><svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow"/></svg>插入线条</button>
       <select id="insert-line-style" aria-label="插入线条样式"></select>
     </div>
@@ -169,8 +171,9 @@
           <span id="background-status" role="status" hidden></span>
         </div>
       </details>
+      <button type="button" id="page-bands-open" aria-haspopup="dialog" hidden>页眉和页脚</button>
       <details class="property-group" id="selection-fields" open hidden>
-        <summary>选区位置与尺寸</summary><div class="pairs property-fields"><label class="field">X<input type="number" id="selection-x" step="1" min="0"></label><label class="field">Y<input type="number" id="selection-y" step="1" min="0"></label><label class="field">宽（等比）<input type="number" id="selection-w" step="1" min="0"></label><label class="field">高（等比）<input type="number" id="selection-h" step="1" min="0"></label></div>
+        <summary>选区位置与尺寸</summary><div class="property-fields"><div class="pairs"><label class="field">X<input type="number" id="selection-x" step="1" min="0"></label><label class="field">Y<input type="number" id="selection-y" step="1" min="0"></label><label class="field">宽<input type="number" id="selection-w" step="1" min="0"></label><label class="field">高<input type="number" id="selection-h" step="1" min="0"></label></div><label class="field inline"><input id="selection-lock-ratio" type="checkbox" checked> 锁定宽高比</label></div>
       </details>
       <details class="property-group" id="align-properties" hidden>
         <summary>对齐对象</summary>
@@ -244,7 +247,7 @@
           </div>
           <label id="object-href-row" class="field" hidden>来源链接（HTTPS）<input id="object-href" data-prop="href" type="url" maxlength="2048" placeholder="https://…"></label>
         </div></details>
-        <details class="property-group" id="object-geometry"><summary>位置与尺寸</summary><div class="property-fields"><div class="pairs"><label class="field">X<input type="number" data-prop="x" min="0" step="1"></label><label class="field">Y<input type="number" data-prop="y" min="0" step="1"></label><label class="field">宽<input type="number" data-prop="w" min="24" step="1"></label><label class="field">高<input type="number" data-prop="h" min="24" step="1"></label></div></div></details>
+        <details class="property-group" id="object-geometry"><summary>位置与尺寸</summary><div class="property-fields"><div class="pairs"><label class="field">X<input type="number" data-prop="x" min="0" step="1"></label><label class="field">Y<input type="number" data-prop="y" min="0" step="1"></label><label class="field">宽<input type="number" data-prop="w" min="24" step="1"></label><label class="field">高<input type="number" data-prop="h" min="24" step="1"></label></div><label class="field inline"><input id="object-lock-ratio" type="checkbox"> 锁定宽高比</label></div></details>
         <details class="property-group" id="fill-properties"><summary>文字与填充</summary><div class="property-fields"><div class="pairs"><div class="field" id="object-color-field"><label for="swatch-color">文字色</label><div class="swatch"><input type="color" id="swatch-color" data-prop="color"><button type="button" data-pick="color" aria-label="吸取文字色">取色</button></div></div><div class="field"><label for="swatch-fill">填充色</label><div class="swatch"><input type="color" id="swatch-fill" data-prop="fill"><button type="button" data-pick="fill" aria-label="吸取填充色">取色</button></div></div><label class="field inline"><input id="transparent" type="checkbox"> 无填充</label><label class="field">内边距 (px)<input type="number" data-prop="inset" min="0" max="80" step="1"></label></div></div></details>
         <details class="property-group" id="border-properties"><summary>形状边框</summary><div class="property-fields"><div class="pairs"><div class="field"><label for="swatch-borderColor">边框色</label><div class="swatch"><input type="color" id="swatch-borderColor" data-prop="borderColor"><button type="button" data-pick="borderColor" aria-label="吸取边框色">取色</button></div></div><label class="field">边框粗细 (px)<input type="number" data-prop="borderWidth" min="0" max="24" step="1"></label><label class="field" id="radius-row">圆角 (px)<input type="number" data-prop="radius" min="0" max="360" step="1"></label></div></div></details>
       </fieldset>
@@ -297,6 +300,10 @@
   </aside>
 </main>
 <footer class="statusbar"><section class="footer-paths" aria-label="文件位置"><code id="file-path"></code><p id="export-location" role="status" hidden><span id="export-label">导出根目录</span> · <code id="export-path"></code></p></section><div><span id="clipboard-status" role="status"></span> <span id="overflow"></span> <span id="studio-version"></span></div></footer>
+<div id="shape-gallery" popover="auto" role="region" aria-label="图形库">
+  <fieldset><legend>块箭头</legend><div id="block-shapes" class="shape-options"></div></fieldset>
+  <fieldset><legend>基本图形</legend><div id="basic-shapes" class="shape-options"></div></fieldset>
+</div>
 <span id="canvas-menu-anchor" aria-hidden="true"></span>
 <div id="canvas-menu" popover="manual">
   <div id="canvas-menu-items" focusgroup="menu nomemory" aria-label="画布操作">
@@ -331,6 +338,29 @@
   </div>
   <p id="crop-status" role="status" hidden></p>
   <div class="dialog-actions"><button type="button" id="crop-reset">重置</button><button type="button" id="crop-cancel" autofocus>取消</button><button type="button" class="primary" id="crop-apply">应用裁剪</button></div>
+</dialog>
+<dialog id="page-bands-dialog" aria-labelledby="page-bands-heading">
+  <form id="page-bands-form">
+    <h2 id="page-bands-heading">页眉和页脚</h2>
+    <fieldset><legend>页眉</legend>
+      <label class="field">文本<input name="header-text" type="text" maxlength="200"></label>
+      <div class="page-band-format">
+        <label class="field">对齐<select name="header-align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label>
+        <label class="field">字号<input name="header-size" type="number" min="10" max="32" required></label>
+        <label class="field">颜色<input name="header-color" type="color"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>页脚</legend>
+      <label class="field">文本<input name="footer-text" type="text" maxlength="200"></label>
+      <div class="page-band-format">
+        <label class="field">对齐<select name="footer-align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label>
+        <label class="field">字号<input name="footer-size" type="number" min="10" max="32" required></label>
+        <label class="field">颜色<input name="footer-color" type="color"></label>
+      </div>
+    </fieldset>
+    <p id="page-bands-status" role="status" hidden></p>
+    <div class="dialog-actions"><button id="page-bands-cancel" type="button">取消</button><button id="page-bands-submit" type="submit" class="primary">应用到全部</button></div>
+  </form>
 </dialog>
 <dialog id="outline-dialog" aria-labelledby="outline-title" aria-describedby="outline-details">
   <h2 id="outline-title"></h2>

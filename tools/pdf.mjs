@@ -36,7 +36,7 @@ function reportFailure(stage,error){
   console.error(`[PDF] ${fields.join(' ')}`);
 }
 
-export async function exportPDF(root,models,{findBrowser=installedBrowser,execute=run}={}) {
+export async function exportPDF(root,models,{findBrowser=installedBrowser,execute=run,pageBands}={}) {
   let browser;
   try{browser=await findBrowser();}
   catch(e){reportFailure('find-renderer',e);throw httpError(501,'未找到本机 PDF 渲染器。');}
@@ -48,7 +48,7 @@ export async function exportPDF(root,models,{findBrowser=installedBrowser,execut
     dir=await mkdtemp(join(tmpdir(),'html-studio-pdf-'));
     const input=join(dir,'slides.html'), output=join(dir,'slides.pdf');
     stage='write-input';
-    await writeFile(input,renderPDFSource(models,embeddedFaces),{mode:0o600});
+    await writeFile(input,renderPDFSource(models,embeddedFaces,pageBands),{mode:0o600});
     // Fixed executable and arguments, isolated profile, validated local-only document. Never use shell or --no-sandbox.
     stage='run-renderer';
     await execute(browser,['--headless','--no-first-run','--disable-background-networking','--disable-extensions',

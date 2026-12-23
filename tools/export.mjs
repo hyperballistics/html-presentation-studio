@@ -31,12 +31,12 @@ try{
   }):await capture(workspace);}finally{sop?.close();}
   if(format==='pdf'){
     try{await lstat(dest);throw new Error('导出目标已存在；请另选 PDF 文件名。');}catch(e){if(e.code!=='ENOENT')throw e;}
-    const bytes=await exportPDF(workspace.root,pages.map(page=>page.model));
+    const bytes=await exportPDF(workspace.root,pages.map(page=>page.model),{pageBands:workspace.manifest.pageBands});
     await publishExport(dest,bytes);
     console.log(`PDF · ${pages.length} 页 · ${dest}`);
   }else{
     const files=new Map(), faces=fontAssets.map(asset=>fontFace(asset,`fonts/${asset[1]}`)).join('\n');
-    for(const {page,model} of pages)files.set(`${page.id}.html`,renderHTML({...model,notes:''},{embeddedFaces:faces}));
+    for(const {page,model} of pages)files.set(`${page.id}.html`,renderHTML({...model,notes:''},{embeddedFaces:faces,pageBands:workspace.manifest.pageBands}));
     for(const name of new Set(fontAssets.flatMap(([,font,license])=>[font,license])))files.set(`fonts/${name}`,await readFile(join(workspace.root,'workbench','fonts',name)));
     const index={format:'html-pages-v1',title:workspace.manifest.title,pages:pages.map(({page})=>({id:page.id,title:page.title,file:`${page.id}.html`})),files:[...files].map(([path,data])=>({path,sha256:revision(data)}))};
     const written=await publishHTMLDirectory(dest,files,index);

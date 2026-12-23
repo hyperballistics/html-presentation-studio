@@ -117,15 +117,21 @@ export function boxHits(objects,r){
 }
 
 // Keep all freely positioned parts in bounds; attached endpoints follow their target even when it is not selected.
-export function transformSelection(objects,ids,{dx=0,dy=0,ratio=1}={},frame=selectionBounds(objects,ids),size=pageSize()){
+export function transformSelection(objects,ids,{dx=0,dy=0,ratio=1,scaleX,scaleY}={},frame=selectionBounds(objects,ids),size=pageSize()){
   const {w:width,h:height}=size;
   if(!frame)return objects;
-  let min=0;
-  for(const o of objects)if(ids.has(o.id)&&o.type!=='arrow')min=Math.max(min,24/o.w,24/o.h);
-  const max=Math.min(frame.w?(width-frame.x)/frame.w:Infinity,frame.h?(height-frame.y)/frame.h:Infinity);
-  const s=limit(ratio,Math.max(.01,min),max);
-  const x=int(frame.x+dx,0,width-Math.round(frame.w*s)),y=int(frame.y+dy,0,height-Math.round(frame.h*s));
-  return mapSelection(objects,ids,frame,size,s,x,y);
+  let minX=.01,minY=.01;
+  for(const o of objects)if(ids.has(o.id)&&o.type!=='arrow'){
+    minX=Math.max(minX,24/o.w);minY=Math.max(minY,24/o.h);
+  }
+  const maxX=frame.w?(width-frame.x)/frame.w:Infinity, maxY=frame.h?(height-frame.y)/frame.h:Infinity;
+  const proportional=scaleX===undefined&&scaleY===undefined;
+  const s=proportional?limit(ratio,Math.max(minX,minY),Math.min(maxX,maxY)):1;
+  const sx=proportional?s:frame.w?limit(scaleX??1,minX,maxX):1;
+  const sy=proportional?s:frame.h?limit(scaleY??1,minY,maxY):1;
+  const x=int(frame.x+dx,0,width-Math.round(frame.w*sx)),y=int(frame.y+dy,0,height-Math.round(frame.h*sy));
+  // Independent axes change boxes, not font sizes, stroke weights or bitmap fit modes.
+  return mapSelection(objects,ids,frame,size,sx,sy,s,x,y);
 }
 
 // A page-format change fits the content from the paper’s top-left corner. A paste fits just
@@ -134,11 +140,11 @@ export function fitToPage(objects,ids,size,{frame=selectionBounds(objects,ids),o
   if(!frame)return objects;
   const {w,h}=size, s=Math.min(1,frame.w?w/frame.w:1,frame.h?h/frame.h:1);
   const origin=(start,max)=>int(start+(offset>0&&start===max?-offset:offset),0,max);
-  return mapSelection(objects,ids,frame,size,s,origin(frame.x,w-Math.round(frame.w*s)),origin(frame.y,h-Math.round(frame.h*s)));
+  return mapSelection(objects,ids,frame,size,s,s,s,origin(frame.x,w-Math.round(frame.w*s)),origin(frame.y,h-Math.round(frame.h*s)));
 }
-function mapSelection(objects,ids,frame,{w:width,h:height},s,x,y){
-  if(s===1&&x===frame.x&&y===frame.y)return objects;
-  const px=n=>x+Math.round((n-frame.x)*s),py=n=>y+Math.round((n-frame.y)*s);
+function mapSelection(objects,ids,frame,{w:width,h:height},sx,sy,s,x,y){
+  if(sx===1&&sy===1&&x===frame.x&&y===frame.y)return objects;
+  const px=n=>x+Math.round((n-frame.x)*sx),py=n=>y+Math.round((n-frame.y)*sy);
   const end=p=>p.target?p:{x:px(p.x),y:py(p.y)};
   return objects.map(o=>{
     if(!ids.has(o.id))return o;

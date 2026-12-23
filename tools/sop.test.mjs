@@ -145,6 +145,10 @@ test('chapter scope preserves ordinary saves and blocks both directions of cross
   const move=(section,target,page)=>send('/api/outline','PATCH',catalog.manifest_revision,{op:'move-page',section,target_section:target,page,target:null,after:false});
   assert.equal((await move('unit','ordinary','p1')).status,403);
   assert.equal((await move('ordinary','unit',id)).status,403);
+  const batch={op:'move-pages',first:'p1',last:id,target_section:section,target:null,after:true};
+  assert.equal((await send('/api/outline','PATCH',catalog.manifest_revision,batch)).status,403);
+  assert.equal((await send('/api/outline','PATCH',catalog.manifest_revision,{op:'page-bands'})).status,403);
+  assert.equal((await send('/api/outline','PATCH',catalog.manifest_revision,{...batch,first:id,target_section:'unit'})).status,403);
   const rename=await send('/api/outline','PATCH',catalog.manifest_revision,{op:'rename-section',section,title:'仍可编排'});
   assert.equal(rename.status,200);
   assert.deepEqual((await rename.json()).sop_sections,['unit']);

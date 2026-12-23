@@ -13,15 +13,20 @@ function startReview(limit){
   const previous=$('sr-prev'), next=$('sr-next'), fullscreen=$('sr-fullscreen');
   const pageTrigger=$('sr-page-trigger'), pageChoices=$('sr-page-choices');
   const toolbar=$('sr-toolbar'), pristineToolbar=toolbar.cloneNode(true);
+  const saveDialog=$('sr-save-dialog'), pristineSaveDialog=saveDialog.cloneNode(true);
+  const saveCurrent=$('sr-save-current'), saveAll=$('sr-save-all');
+  const saveStatus=$('sr-save-status'), saveCancel=$('sr-save-cancel');
   const choices=new Map();
-  let selected, reply=null;
+  const pending=new Set();
+  const unsavedNotice='有未保存的反馈。';
+  let selected, reply=null, saving=false;
   const pages=new Map(packet.pages.map(page=>[page.id,page]));
   const sheets=new Map([...stage.children].map(sheet=>[sheet.firstElementChild.dataset.pageId,sheet]));
   const fragmentPage=()=>location.hash.startsWith('#page-')?location.hash.slice(6):'';
   const make=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
   const button=(text,onclick)=>Object.assign(make('button',text),{type:'button',onclick});
   const current=()=>pages.get(selected);
-  const encode=()=>JSON.stringify(packet).replace(/</g,'\\u003c');
+  const encode=(value=packet)=>JSON.stringify(value).replace(/</g,'\\u003c');
   const say=text=>{status.textContent=text;};
   const warn=e=>{e.preventDefault();e.returnValue=true;};
   const newId=()=>crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),(b,i)=>
@@ -82,8 +87,9 @@ function startReview(limit){
     const id=newId();
     packet.operations.push({op,id,threadId:threadId??id,pageId:current().id,createdAt:new Date().toISOString(),...data});
     if(new TextEncoder().encode(encode()).length>limit){packet.operations.pop();say('反馈已达 2 MB，未添加这条操作。');return false;}
+    pending.add(id);
     window.addEventListener('beforeunload',warn);
-    say('有未下载的反馈。');
+    say(unsavedNotice);
     render();return true;
   }
   function showReview(open){
@@ -143,30 +149,94 @@ function startReview(limit){
       (focused===previous?next:previous).focus();
     }
   }
-  function save(html){
-    if(field.value.trim()){say('请先提交或清空正在输入的内容再下载。');field.focus();return;}
-    const json=encode();
-    let data=json;
-    if(html){
-      const copy=document.documentElement.cloneNode(true);
-      copy.querySelector('#studio-review').replaceWith(pristine.cloneNode(true));
-      copy.querySelector('#studio-review-v1').textContent=json;
-      copy.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
-      copy.querySelector('#sr-reader').classList.remove('sr-active');
-      copy.querySelector('#sr-fallback').hidden=false;
-      copy.querySelector('#sr-toolbar').replaceWith(pristineToolbar.cloneNode(true));
-      copy.querySelector('main').removeAttribute('style');
-      copy.querySelector('[data-sr-current]')?.removeAttribute('data-sr-current');
-      data='<!doctype html>\n'+copy.outerHTML;
-    }
-    const href=URL.createObjectURL(new Blob([data],{type:html?'text/html;charset=utf-8':'application/json'}));
+  function reviewCopy(contents){
+    const copy=document.documentElement.cloneNode(true);
+    copy.querySelector('#studio-review').replaceWith(pristine.cloneNode(true));
+    copy.querySelector('#studio-review-v1').textContent=encode(contents);
+    copy.querySelector('.sr-highlight')?.classList.remove('sr-highlight');
+    copy.querySelector('#sr-reader').classList.remove('sr-active');
+    copy.querySelector('#sr-toolbar').replaceWith(pristineToolbar.cloneNode(true));
+    copy.querySelector('#sr-save-dialog').replaceWith(pristineSaveDialog.cloneNode(true));
+    const main=copy.querySelector('main'), nav=copy.querySelector('#sr-fallback');
+    const included=new Set(contents.pages.map(p=>'page-'+p.id));
+    for(const sheet of [...main.children])if(!included.has(sheet.id))sheet.remove();
+    main.removeAttribute('style');
+    main.querySelector('[data-sr-current]')?.removeAttribute('data-sr-current');
+    nav.hidden=false;
+    nav.replaceChildren(...contents.pages.map((p,i)=>{
+      const link=make('a',(i+1)+'. '+p.title);
+      link.setAttribute('href','#page-'+p.id);
+      return link;
+    }));
+    return '<!doctype html>\n'+copy.outerHTML;
+  }
+  const stem=(document.title.replace(/[^\p{L}\p{N} _-]/gu,'-').trim()||'slides').slice(0,80);
+  const htmlBlob=contents=>new Blob([reviewCopy(contents)],{type:'text/html;charset=utf-8'});
+  function download(blob,name){
+    const href=URL.createObjectURL(blob);
     const link=make('a');
-    const stem=(document.title.replace(/[^\p{L}\p{N} _-]/gu,'-').trim()||'slides').slice(0,80);
-    link.href=href;link.download=stem+(html?'-带批注.html':'-反馈.json');document.body.append(link);link.click();link.remove();
+    link.href=href;link.download=name;document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(href),10_000);
-    window.removeEventListener('beforeunload',warn);
+  }
+  function markSaved(contents){
+    for(const {id} of contents.operations)pending.delete(id);
+    if(!pending.size){
+      window.removeEventListener('beforeunload',warn);
+      if(status.textContent===unsavedNotice)say('');
+    }
+  }
+  function canSave(){
+    if(!field.value.trim())return true;
+    showReview(true);say('请先提交或清空正在输入的内容再保存。');field.focus();return false;
+  }
+  function save(html){
+    if(!canSave())return;
+    download(html?htmlBlob(packet):new Blob([encode()],{type:'application/json'}),
+      stem+(html?'-带批注.html':'-反馈.json'));
+    markSaved(packet);
     say('已发起下载。');
   }
+  let nativeSave=typeof window.showSaveFilePicker==='function';
+  $('sr-save-open').onclick=()=>{
+    if(!canSave())return;
+    saveStatus.textContent='';
+    saveDialog.showModal();
+  };
+  saveCancel.onclick=()=>saveDialog.close();
+  saveDialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+  saveDialog.addEventListener('close',()=>$('sr-save-open').focus());
+  async function saveScope(all){
+    if(saving||!canSave())return;
+    const contents=all?packet:{...packet,pages:[current()],
+      seeds:packet.seeds.filter(s=>s.pageId===selected),operations:packet.operations.filter(o=>o.pageId===selected)};
+    const name=stem+(all?'-全部.html':'-第'+(pagePicker.selectedIndex+1)+'页.html');
+    saving=saveCancel.disabled=saveCurrent.disabled=saveAll.disabled=true;
+    saveStatus.textContent='';
+    let handle;
+    try{
+      if(nativeSave)handle=await window.showSaveFilePicker({id:'studio-review-pages',suggestedName:name,
+        types:[{description:'HTML',accept:{'text/html':['.html']}}]});
+      const blob=htmlBlob(contents);
+      if(handle){
+        const writer=await handle.createWritable();
+        try{await writer.write(blob);await writer.close();}
+        catch(error){try{await writer.abort();}catch{}throw error;}
+      }else download(blob,name);
+      markSaved(contents);
+      saveDialog.close();
+      $('sr-player-status').textContent=handle?'已保存 HTML。':'已发起下载。';
+    }catch(error){
+      if(!handle&&error.name==='SecurityError'){
+        nativeSave=false;
+        saveStatus.textContent='此浏览器无法打开另存为。再次选择范围即可下载。';
+      }else if(handle||error.name!=='AbortError')saveStatus.textContent='未能保存 HTML，请重试。';
+    }finally{
+      saving=saveCancel.disabled=saveCurrent.disabled=saveAll.disabled=false;
+      if(saveDialog.open)(all?saveAll:saveCurrent).focus();
+    }
+  }
+  saveCurrent.onclick=()=>saveScope(false);
+  saveAll.onclick=()=>saveScope(true);
   pagePicker.replaceChildren(...packet.pages.map((p,i)=>new Option((i+1)+'. '+p.title,p.id)));
   if(packet.pages.length===1){
     previous.hidden=next.hidden=true;
@@ -212,6 +282,7 @@ function startReview(limit){
   reviewToggle.onclick=()=>showReview(panel.hidden);
   $('sr-review-close').onclick=()=>showReview(false);
   window.addEventListener('keydown',e=>{
+    if(saveDialog.open)return;
     if(!e.defaultPrevented&&!e.isComposing&&e.key==='Escape'&&!panel.hidden&&
       (panel.contains(e.target)||e.target===reviewToggle)){
       e.preventDefault();showReview(false);return;
@@ -288,6 +359,7 @@ const toolbar=`<div id="sr-toolbar" aria-label="放映控制" role="group" hidde
 </div>
 <div class="sr-view-actions" role="group" aria-label="查看方式">
 <button id="sr-review-toggle" type="button" aria-label="审阅批注" title="审阅批注" aria-expanded="false" aria-controls="studio-review">${icon('M6 5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm2 5h8m-8 3h5')}</button>
+<button id="sr-save-open" type="button" aria-label="保存 HTML" title="保存 HTML" aria-haspopup="dialog" aria-controls="sr-save-dialog">${icon('M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4')}</button>
 <button id="sr-fullscreen" type="button" aria-label="全屏" title="全屏" hidden>${icon('M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5','class="sr-enter"')}${icon('M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4','class="sr-exit" hidden')}</button>
 </div>
 <span id="sr-player-status" role="status"></span>
@@ -305,6 +377,14 @@ const panel=`<aside id="studio-review" aria-labelledby="sr-review-heading" hidde
 <label for="sr-filter">显示批注</label><select id="sr-filter"><option value="open">未解决</option><option value="all">全部</option><option value="resolved">已解决</option></select>
 <p id="sr-empty">没有符合筛选条件的批注。</p><ol id="sr-threads" aria-label="批注线程"></ol>
 </div></aside>`;
+const savePanel=`<dialog id="sr-save-dialog" aria-labelledby="sr-save-heading">
+<h2 id="sr-save-heading">保存 HTML</h2>
+<p id="sr-save-status" role="status"></p>
+<div class="sr-save-actions">
+<button id="sr-save-cancel" type="button">取消</button>
+<button id="sr-save-current" type="button" autofocus>保存本页</button>
+<button id="sr-save-all" type="button">保存全部</button>
+</div></dialog>`;
 const css=`
 #sr-reader[hidden],#sr-reader [hidden],#sr-fallback[hidden]{display:none}
 #sr-reader.sr-active{height:100vh;height:100dvh;box-sizing:border-box;display:grid;grid-template:"stage" minmax(0,1fr) "controls" auto / minmax(0,1fr);gap:.35rem .6rem;padding:0 max(.7rem,env(safe-area-inset-right)) max(.55rem,env(safe-area-inset-bottom)) max(.7rem,env(safe-area-inset-left));background:${THEME.background}}
@@ -373,8 +453,20 @@ const css=`
 #sr-threads p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.4em 0}
 #sr-threads time{font-size:.85em;color:#414d5e}
 .sr-highlight{outline:3px solid ${THEME.accent};outline-offset:-3px}
+#sr-save-dialog{box-sizing:border-box;width:min(20rem,100% - 1.5rem);max-height:calc(100% - 1.5rem);padding:1rem;background:${THEME.paper};color:${THEME.component};border:1px solid ${THEME.line};border-radius:1rem;box-shadow:0 .6rem 2rem #0d263333}
+#sr-save-dialog::backdrop{background:#0d263350}
+#sr-save-dialog h2{margin:0 0 .6rem;font-size:1.125rem}
+#sr-save-status{color:${THEME.muted};font-size:.875rem}
+.sr-save-actions{display:flex;align-items:center;gap:.35rem;justify-content:flex-end;margin-top:.7rem;flex-wrap:wrap}
+.sr-save-actions button{min-block-size:2.5rem;border:0;border-radius:999px;padding:.35rem 1rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.sr-save-actions button:hover:not(:disabled){background:${THEME.card}}
+.sr-save-actions #sr-save-current{background:${THEME.accent};color:${THEME.paper}}
+.sr-save-actions #sr-save-current:hover:not(:disabled){background:${THEME.heading}}
+.sr-save-actions button:disabled{opacity:.45;cursor:default}
+#sr-save-status{margin:.5rem 0 0}
+#sr-save-status:empty{display:none}
 @media print{
-  #sr-toolbar,#studio-review{display:none!important}
+  #sr-toolbar,#studio-review,#sr-save-dialog,#sr-save-dialog::backdrop{display:none!important}
   #sr-reader.sr-active,.sr-active main{display:block;height:auto;padding:0;background:transparent}
   .sr-active .sheet,.sr-active .sheet:not([data-sr-current]){display:block;width:var(--page-width);height:var(--page-height);box-shadow:none}
   .sr-active .slide{transform:none}
@@ -394,6 +486,6 @@ export async function renderReviewHTML(snapshots,options,{workspaceId,seeds=[],o
     .replace('</style></head><body>',()=>css+'</style></head><body>\n'+reviewBlockStart+json+'</script>')
     .replace('<nav aria-label="页码导航">','<nav id="sr-fallback" aria-label="页码导航">')
     .replace('<main>','<div id="sr-reader"><main>')
-    .replace('</main>',()=>'</main>'+toolbar+panel+'</div>')
+    .replace('</main>',()=>'</main>'+toolbar+panel+savePanel+'</div>')
     .replace(/<\/body><\/html>\n$/,()=>`<script>${runtime}</script>\n</body></html>\n`);
 }

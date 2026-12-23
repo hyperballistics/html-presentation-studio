@@ -10,6 +10,7 @@ import {exportPDF} from './pdf.mjs';
 import {openWorkspace,revision} from './workspace.mjs';
 import {updateContext} from './context.mjs';
 import {proposalFor,renderHTML,renderDeckHTML,renderPDFSource,readHTML,defaults,pageBodyLimit,rasterDataLimit,THEME,arrowGeometry,withoutObject,withoutObjects,fontAssets,validate,selectGroups,regroup,setReveal,revealStep,isHexColor,pageSize,pageFormats,setTextColor,setTextBold,textRangeIsBold,replaceObjectText} from '../workbench/model.mjs';
+import {shapePresets,renderShape} from '../workbench/model.mjs';
 import {selectionBounds,boxHits,transformSelection,fitToPage,alignSelection} from '../workbench/selection.mjs';
 import {editorDocument,editorTextFields} from '../workbench/rich-text.mjs';
 const id='p01-fixture', section='01-test', folder=`sections/${section}`, name=`${folder}/pages/${id}.html`;
@@ -250,6 +251,44 @@ test('shared transforms resize text and shape geometry from a common origin and 
   }
   assert.deepEqual(boxHits(base.objects,{x:225,y:163,w:7,h:10}),[line.id]);
   assert.deepEqual(boxHits(base.objects,{x:209,y:202,w:10,h:10}),[]);
+});
+
+test('free group resizing clamps independently and preserves styles, picture settings and anchors',()=>{
+  const picture={...defaults,id:'pic',type:'rect',x:100,y:100,w:120,h:60,image:'x',imageFit:'stretch',borderWidth:4};
+  const shape={...defaults,id:'shape',type:'shape',shape:'chevron',x:280,y:160,w:80,h:60};
+  const fixed={...defaults,id:'fixed',type:'rect',x:800,y:350};
+  const link={...arrow,from:{x:160,y:140},to:{target:'shape',side:'left'}};
+  const outside={...link,id:'outside',from:{target:'fixed',side:'left'},to:{target:'pic',side:'right'}};
+  const objects=[picture,shape,fixed,link,outside], ids=new Set(['pic','shape','connector']);
+  const resized=transformSelection(objects,ids,{scaleX:1.5,scaleY:.5});
+  assert.deepEqual(resized[0],{...picture,w:180,h:30});
+  assert.deepEqual(resized[1],{...shape,x:370,y:130,w:120,h:30});
+  assert.deepEqual(resized[3],{...link,from:{x:190,y:120}});
+  assert.strictEqual(resized[2],fixed);
+  assert.strictEqual(resized[4],outside);
+  assert.deepEqual(arrowGeometry(outside,resized).to,{x:280,y:115});
+  const [small,wide]=[transformSelection(objects,ids,{scaleX:-2}),transformSelection(objects,ids,{scaleX:100,scaleY:-2})];
+  assert.equal(small[1].w,24);
+  assert.equal(small[0].h,60);
+  assert.equal(wide[1].x+wide[1].w,1280);
+  assert.equal(wide[1].h,24);
+  const flat={...link,from:{x:10,y:50},to:{x:90,y:50}};
+  assert.deepEqual(transformSelection([flat],new Set([flat.id]),{scaleX:2,scaleY:10})[0].to,{x:170,y:50});
+});
+
+test('shape presets round-trip and project the same closed silhouette in HTML, deck and PDF',()=>{
+  for(const shape of Object.keys(shapePresets)){
+    const o={...defaults,id:'shape',type:'shape',shape,fill:THEME.accent,borderWidth:3,text:'<标签>'};
+    const model={...original,objects:[o]};
+    const html=renderHTML(model);
+    assert.deepEqual(readHTML(html,model.id),model);
+    for(const projection of [html,renderDeckHTML([model],{embeddedFaces:'',licenses:''}),renderPDFSource([model],'')]){
+      assert.ok(projection.includes(renderShape(o)));
+      assert.ok(projection.includes('&lt;标签&gt;'));
+    }
+    assert.throws(()=>validate({...model,objects:[{...o,shape:'constructor'}]}),/图形样式/);
+    assert.throws(()=>validate({...model,objects:[{...o,type:'rect'}]}),/字段/);
+  }
 });
 
 test('one click can reveal a selection; changing, splitting and deleting cues preserves other steps',()=>{
@@ -648,6 +687,21 @@ test('outline API saves guarded section metadata and keeps persisted page and st
   let current=await getManifest();
   const patch=(op,expected=current.manifest_revision)=>fetch(`${origin}/api/outline`,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json','If-Match':`"${expected}"`},body:JSON.stringify(op)});
   const edit=async op=>{const res=await patch(op);assert.equal(res.status,200,`failed ${op.op}`);current=await res.json();return current.affected;};
+  const band={text:'Shared <header>',align:'right',size:18,color:'#065fa9'};
+  const pageBands={header:band,footer:{...band,text:''}};
+  assert.equal((await patch({op:'page-bands',pageBands:{...pageBands,header:{...band,align:'invalid'}}})).status,400);
+  await edit({op:'page-bands',pageBands});
+  assert.deepEqual(current.pageBands,pageBands);
+  for(const projection of [
+    renderDeckHTML([original],{title:'Fixture',embeddedFaces:'',pageBands}),
+    renderPDFSource([original],'',pageBands)
+  ]){
+    assert.match(projection,/<header class="deck-header" style="[^"]*text-align:right[^"]*">Shared &lt;header&gt;<\/header>/);
+    assert.doesNotMatch(projection,/<footer class="deck-footer"/);
+  }
+  assert.equal(await readFile(storyFile,'utf8'),baseline);
+  await edit({op:'page-bands',pageBands:{...pageBands,header:{...band,text:''}}});
+  assert.equal(current.pageBands,undefined);
   assert.equal((await patch({op:'remove-section',section})).status,409);
   const stale=current.manifest_revision, newSection=await edit({op:'add-section',title:'New section'});
   assert.equal((await patch({op:'rename-section',section:newSection,title:'Oops'},stale)).status,412);
@@ -723,9 +777,27 @@ test('outline API saves guarded section metadata and keeps persisted page and st
   assert.equal(movedPage.revision,revision(portraitSource));
   assert.equal(movedPage.context,current.sections[1].context);
   assert.match(await readFile(join(dir,facts),'utf8'),new RegExp(id+'.*'+newSection));
-  await edit({op:'move-page',section:newSection,page:id,target_section:section,target:null,after:true});
+  const batch={op:'move-pages',first:addedInNewSection,last:id,target_section:section,target:null,after:true};
+  const earlierPath=join(dir,folder,'pages',`${addedInNewSection}.html`);
+  const earlierOriginal=join(dir,'sections',newSection,'pages',`${addedInNewSection}.html`);
+  const beforeBatch=await readFile(manifestFile,'utf8'), beforeBatchStory=await readFile(storyFile,'utf8');
+  assert.equal((await patch({...batch,first:id,last:addedInNewSection})).status,400);
+  assert.equal((await patch(batch,stale)).status,412);
+  await writeFile(sourcePath,'后一个目标已存在');
+  assert.equal((await patch(batch)).status,409);
+  assert.equal(await readFile(sourcePath,'utf8'),'后一个目标已存在');
+  await assert.rejects(stat(earlierPath),{code:'ENOENT'});
+  assert.ok((await stat(earlierOriginal)).isFile());
+  assert.equal(await readFile(destinationPath,'utf8'),portraitSource);
+  assert.equal(await readFile(manifestFile,'utf8'),beforeBatch);
+  assert.equal(await readFile(storyFile,'utf8'),beforeBatchStory);
+  await rename(sourcePath,join(dir,'batch-collision-fixture.txt'));
+  await edit(batch);
+  assert.deepEqual(current.sections.map(s=>s.pages.map(p=>p.id)),[[addedInNewSection,id],[]]);
+  assert.deepEqual(orderedIds(await readFile(storyFile,'utf8')),[addedInNewSection,id]);
+  assert.equal((await stat(sourcePath)).mtimeMs,originalMtime);
   assert.equal(await readFile(sourcePath,'utf8'),portraitSource);
-  await edit({op:'remove-page',section:newSection,page:addedInNewSection});
+  await edit({op:'remove-page',section,page:addedInNewSection});
   assert.equal((await patch({op:'remove-page',section,page:id})).status,409);
   assert.equal(await readFile(join(dir,name),'utf8'),portraitSource);
 });

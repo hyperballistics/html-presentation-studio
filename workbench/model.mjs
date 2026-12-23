@@ -51,6 +51,24 @@ export const defaults = {
 };
 const boxFields = Object.keys(defaults);
 export const borderDefaults = {borderColor:THEME.accent,borderWidth:0};
+// Normalized silhouettes shared by the gallery, editor and offline projections.
+export const shapePresets = {
+  'right-arrow':['右箭头','M0 28H61V0L100 50 61 100V72H0Z'],
+  'left-arrow':['左箭头','M100 28H39V0L0 50 39 100V72H100Z'],
+  'up-arrow':['上箭头','M28 100V39H0L50 0 100 39H72V100Z'],
+  'down-arrow':['下箭头','M28 0V61H0L50 100 100 61H72V0Z'],
+  'left-right-arrow':['左右双向箭头','M0 50L30 0V28H70V0L100 50 70 100V72H30V100Z'],
+  'up-down-arrow':['上下双向箭头','M50 0L100 30H72V70H100L50 100 0 70H28V30H0Z'],
+  'bent-arrow':['转角箭头','M0 100V27H62V0L100 43 62 86V60H31V100Z'],
+  'curved-arrow':['弧形箭头','M0 100C0 52 25 23 65 21V0L100 41 65 77V54C38 55 24 73 24 100Z'],
+  chevron:['燕尾箭头','M0 0H64L100 50 64 100H0L36 50Z'],
+  triangle:['三角形','M50 0L100 100H0Z'],
+  diamond:['菱形','M50 0L100 50 50 100 0 50Z'],
+  hexagon:['六边形','M25 0H75L100 50 75 100H25L0 50Z'],
+  star:['五角星','M50 0L62 36 100 38 70 62 81 100 50 77 19 100 30 62 0 38 38 36Z'],
+  parallelogram:['平行四边形','M22 0H100L78 100H0Z'],
+  document:['文档图形','M0 0H100V80C60 121 45 58 0 96Z'],
+};
 export const sides = ['top','right','bottom','left'];
 const arrowFields = ['from','to','stroke','strokeWidth'];
 export const styleLimits = {radius:360,borderWidth:24,strokeWidth:24};
@@ -70,7 +88,7 @@ export function isRasterImage(value) {
   return m[1]==='png'?m[2].startsWith('iVBORw0KGgo'):m[2].startsWith('/9j/');
 }
 const propKeys = o => o.type==='arrow'?arrowFields:[...boxFields,...Object.keys(borderDefaults)];
-const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights','textList']:o.type==='rect'?['image','crop','imageFit','imageEffects']:[])];
+const modelKeys = o => [...propKeys(o),...(o.type==='text'?['href','textColors','textWeights','textList']:o.type==='rect'?['image','crop','imageFit','imageEffects']:o.type==='shape'?['shape']:[])];
 const idPattern = /^[a-z][a-z0-9-]{0,59}$/;
 export const isHexColor = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const plain = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -252,7 +270,7 @@ export function validate(model, pageId = model?.id) {
   req(Array.isArray(model.objects) && model.objects.length <= pageObjectLimit, `对象数需在 0–${pageObjectLimit} 之间。`);
   const found = new Map();
   for (const o of model.objects) {
-    req(plain(o) && typeof o.id==='string' && idPattern.test(o.id) && !found.has(o.id) && ['text','rect','ellipse','arrow'].includes(o.type), '对象字段无效或 ID 重复。');
+    req(plain(o) && typeof o.id==='string' && idPattern.test(o.id) && !found.has(o.id) && ['text','rect','ellipse','arrow','shape'].includes(o.type), '对象字段无效或 ID 重复。');
     found.set(o.id,o);
   }
   req(!Object.hasOwn(model,'transition')||transitions.includes(model.transition),'切换动画无效。');
@@ -286,6 +304,7 @@ export function validate(model, pageId = model?.id) {
     }
     const keys=Object.keys(o), allowed=['id','type',...modelKeys(o)];
     req(keys.every(k=>allowed.includes(k)) && boxFields.every(k=>Object.hasOwn(o,k)) && text(o.text,2000), `${o.id} 的字段或文字无效。`);
+    req(o.type!=='shape'||(typeof o.shape==='string'&&Object.hasOwn(shapePresets,o.shape)), `${o.id} 的图形样式无效。`);
     for(const [key,field] of Object.entries(textRangeFields))if(Object.hasOwn(o,key)){
       let previousEnd=0;
       req(Array.isArray(o[key])&&o[key].length>0&&o[key].length<=o.text.length&&o[key].every(range=>{
@@ -348,9 +367,13 @@ export const objectStyle = o => ({
   left:`${o.x}px`,top:`${o.y}px`,width:`${o.w}px`,height:`${o.h}px`,fontSize:`${o.size}px`,
   fontFamily:FONTS[o.font],fontWeight:o.bold?'700':'400',fontStyle:o.italic?'italic':'normal',
   textDecoration:o.underline?'underline':'none',textAlign:o.align,lineHeight:String(o.line),
-  color:o.color,backgroundColor:o.fill,borderRadius:o.type==='ellipse'?'50%':`${o.radius}px`,padding:`${o.inset}px`,
-  ...(o.borderWidth?{boxShadow:`inset 0 0 0 ${o.borderWidth}px ${o.borderColor??borderDefaults.borderColor}`}:{}) ,
+  color:o.color,backgroundColor:o.type==='shape'?'transparent':o.fill,borderRadius:o.type==='ellipse'?'50%':`${o.radius}px`,padding:`${o.inset}px`,
+  ...(o.type!=='shape'&&o.borderWidth?{boxShadow:`inset 0 0 0 ${o.borderWidth}px ${o.borderColor??borderDefaults.borderColor}`}:{}) ,
 });
+export function renderShape(o) {
+  const stroke=o.borderWidth??0, inset=stroke/2;
+  return `<svg class="shape-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:min(25%,${inset}px);top:min(25%,${inset}px);width:max(50%,calc(100% - ${stroke}px));height:max(50%,calc(100% - ${stroke}px));overflow:visible;pointer-events:none"><path d="${shapePresets[o.shape][1]}" fill="${o.fill}" stroke="${o.borderColor??borderDefaults.borderColor}" stroke-width="${stroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 export function anchorPoint(o,side) {
   return {x:Math.round(o.x+(side==='left'?0:side==='right'?o.w:o.w/2)),y:Math.round(o.y+(side==='top'?0:side==='bottom'?o.h:o.h/2))};
 }
@@ -454,7 +477,34 @@ export function pageBackgroundStyle(page) {
     backgroundSize:page.backgroundImage?(page.backgroundFit??'cover'):'',
     backgroundPosition:page.backgroundImage?'center':'',backgroundRepeat:page.backgroundImage?'no-repeat':''};
 }
-export function renderSlide(model) {
+/** @typedef {{text:string,align:'left'|'center'|'right',size:number,color:string}} PageBand */
+/** @typedef {{header:PageBand,footer:PageBand}} PageBands */
+/** @param {any} bands @returns {PageBands} */
+export function validatePageBands(bands){
+  if(!bands||Object.keys(bands).length!==2)throw new Error('页眉页脚格式无效。');
+  for(const band of [bands.header,bands.footer]){
+    if(!band||Object.keys(band).length!==4||typeof band.text!=='string'||band.text.length>200||
+      /[\x00-\x1f\x7f]/.test(band.text)||!['left','center','right'].includes(band.align)||
+      !Number.isInteger(band.size)||band.size<10||band.size>32||!isHexColor(band.color)){
+      throw new Error('页眉页脚格式无效。');
+    }
+  }
+  return bands;
+}
+/** @param {PageBands} [bands] */
+export function renderPageBands(bands){
+  if(!bands)return '';
+  validatePageBands(bands);
+  return /** @type {const} */ (['header','footer']).map(region=>{
+    const {text,align,size,color}=bands[region];
+    if(!text)return '';
+    const edge=region==='header'?'top':'bottom';
+    const style=`position:absolute;${edge}:3%;left:5%;right:5%;font:${size}px ${FONTS.sans};line-height:1.2;color:${color};text-align:${align};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none`;
+    return `<${region} class="deck-${region}" style="${escape(style)}">${escape(text)}</${region}>`;
+  }).join('');
+}
+/** @param {any} model @param {PageBands} [pageBands] */
+export function renderSlide(model,pageBands) {
   validate(model);
   const size=pageSize(model.format);
   const blocks = model.objects.map(o=>{
@@ -471,12 +521,13 @@ export function renderSlide(model) {
     const styles = Object.entries(objectStyle(o)).map(([k,v])=>`${k.replace(/[A-Z]/g,l=>'-'+l.toLowerCase())}:${v}`).join(';');
     const content=escape(o.text);
     const styled=o.textList?renderTextList(o):o.textColors||o.textWeights?styledText(o):content;
+    if(o.type==='shape')return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${renderShape(o)}<span style="position:relative">${content}</span></div>`;
     return `  <div class="object" data-edit-id="${o.id}" style="${escape(styles)}">${o.image?renderRaster(o,content):o.href?`<a class="source-link" href="${escape(o.href)}" target="_blank" rel="noopener noreferrer" aria-label="${content}（新标签页打开）" title="新标签页打开">${styled}</a>`:styled}</div>`;
   }).join('\n');
   const background=Object.entries(pageBackgroundStyle(model)).filter(([,value])=>value)
     .map(([key,value])=>`${key.replace(/[A-Z]/g,l=>'-'+l.toLowerCase())}:${value}`).join(';');
   return `<section class="slide" data-page-id="${model.id}" aria-label="${escape(model.title)}" style="${escape(background)}">
-${blocks}
+${blocks}${renderPageBands(pageBands)}
 </section>`;
 }
 // Named pages let Chromium preserve each sheet size in mixed-format decks.
@@ -489,9 +540,10 @@ export function pdfPageCSS(models) {
       return `${rule}.pdf-page[data-format="${format}"]{${rule?`page:${name};`:''}width:${w}px;height:${h}px}.pdf-page[data-format="${format}"]>.slide{width:${w}px;height:${h}px}`;
     }).join('');
 }
-export function renderPDFSource(models, embeddedFaces) {
+/** @param {any} models @param {string} [embeddedFaces] @param {PageBands} [pageBands] */
+export function renderPDFSource(models, embeddedFaces, pageBands) {
   const pages=models.map(model=>{
-    const slide=renderSlide(model);
+    const slide=renderSlide(model,pageBands);
     return `<div class="pdf-page" data-format="${pageSize(model.format).format}">${slide}</div>`;
   }).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><style>${embeddedFaces}
@@ -499,11 +551,11 @@ html,body{margin:0}.slide{position:relative;overflow:hidden}.object{${objectCSS}
 }
 /**
  * @param {any} model
- * @param {{embeddedFaces?: string, licenses?: string|false}} [options]
+ * @param {{embeddedFaces?: string, licenses?: string|false, pageBands?: PageBands}} [options]
  */
-export function renderHTML(model, {embeddedFaces,licenses}={}) {
+export function renderHTML(model, {embeddedFaces,licenses,pageBands}={}) {
   // The JSON is the editable block; the semantic HTML below is its deterministic display projection.
-  const slide=renderSlide(model), {w,h}=pageSize(model.format);
+  const slide=renderSlide(model,pageBands), {w,h}=pageSize(model.format);
   const json = JSON.stringify(model,null,2).replace(/</g,'\\u003c');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -517,11 +569,11 @@ ${slide}${licenses?`\n<template id="font-licenses">${escape(licenses)}</template
 }
 
 // A portable viewing document, independent of the per-page source-file contract.
-export function renderDeckHTML(models,{title,embeddedFaces,licenses}) {
+export function renderDeckHTML(models,{title,embeddedFaces,licenses,pageBands}) {
   const links=models.map((page,i)=>`<a href="#page-${page.id}">${i+1}. ${escape(page.title)}</a>`).join('');
   const pages=models.map(page=>{
     const {w,h,format}=pageSize(page.format);
-    return `<div class="sheet pdf-page" id="page-${page.id}" data-format="${format}" tabindex="0" aria-label="${escape(page.title)}" style="--page-width:${w}px;--page-height:${h}px">${renderSlide(page)}</div>`;
+    return `<div class="sheet pdf-page" id="page-${page.id}" data-format="${format}" tabindex="0" aria-label="${escape(page.title)}" style="--page-width:${w}px;--page-height:${h}px">${renderSlide(page,pageBands)}</div>`;
   }).join('\n');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

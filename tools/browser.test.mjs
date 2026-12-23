@@ -1294,6 +1294,13 @@ regression('text-style-without-range',async({open})=>{
   await el(page,'text-range-color').fill('#c62828');
   await el(page,'apply-text-color').click();await toggle.click();
   assert.deepEqual(await box.locator('span').evaluate(node=>[getComputedStyle(node).color,getComputedStyle(node).fontWeight]),['rgb(198, 40, 40)','700']);
+  await select(0,4);
+  await page.locator('#toggle-range-bold[aria-pressed="mixed"]').waitFor();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'mixed');
+  assert.equal(await el(page,'text-range-color').getAttribute('data-mixed-color'),'');
+  await select(1,3);
+  await page.waitForFunction(()=>document.querySelector('#text-range-color').value==='#c62828');
+  assert.equal(await el(page,'text-range-color').inputValue(),'#c62828');
   await select(3,3);
   await el(page,'text-range-color').fill('#065fa9');
   await el(page,'apply-text-color').click();
@@ -1356,6 +1363,68 @@ regression('move-pages-across-sections-and-keep-the-current-draft',async({root,o
   await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
   const moved=readHTML(await readFile(join(root,'sections','02-export','pages',`${first}.html`),'utf8'),first);
   assert.equal(moved.objects.find(o=>o.id==='edge').text,'跨节前保留的草稿');
+},{extraSection:[third,fourth]});
+
+regression('shift-select-and-move-page-range',async({root,open})=>{
+  const page=await open();
+  const thumb=id=>page.locator(`[data-page="${id}"]`);
+  const grip=id=>page.locator(`[data-page-grip="${id}"]`);
+  const row=id=>thumb(id).locator('..');
+  const sectionAt=id=>page.locator(`[data-section="${id}"]`);
+  const order=id=>sectionAt(id).locator('[data-page]').evaluateAll(nodes=>nodes.map(n=>n.dataset.page));
+  const current=()=>page.locator('#outline [aria-current="page"]').getAttribute('data-page');
+  const range=()=>page.locator('#outline [aria-pressed="true"]').evaluateAll(nodes=>nodes.map(n=>n.dataset.page));
+  const drop=async (from,id,after)=>{
+    const target=row(id);
+    await target.scrollIntoViewIfNeeded();
+    const {height}=await target.boundingBox();
+    await from.dragTo(target,{targetPosition:{x:12,y:after?height-4:4}});
+  };
+  await layer(page,'edge').click();
+  await el(page,'object-text').fill('批量跨节时保留的草稿');await el(page,'object-text').press('Tab');
+  const before=await draft(page,first);
+  assert.ok(before);
+  await thumb(first).click();
+  await thumb(second).click({modifiers:['Shift']});
+  assert.deepEqual(await range(),[first,second]);
+  await thumb(third.id).press('Shift+Enter');
+  assert.deepEqual(await range(),[first,second,third.id]);
+  assert.equal(await current(),first,'range selection is independent of the canvas');
+  if(process.env.STUDIO_RANGE_SCREENSHOT)await el(page,'left-panel').screenshot({path:process.env.STUDIO_RANGE_SCREENSHOT});
+  const manifestPath=join(root,'deck.manifest.json');
+  const unchanged=await readFile(manifestPath,'utf8');
+  await drop(grip(first),second,false);
+  assert.equal(await readFile(manifestPath,'utf8'),unchanged);
+  const patches=[];
+  page.on('request',req=>{if(req.method()==='PATCH'&&req.url().endsWith('/api/outline'))patches.push(req.postDataJSON());});
+  await drop(grip(second),fourth.id,true);
+  await sectionAt('02-export').locator(thumb(first)).waitFor();
+  assert.deepEqual(patches,[{op:'move-pages',first,last:third.id,target_section:'02-export',target:fourth.id,after:true}]);
+  assert.deepEqual(await order(section),[]);
+  assert.deepEqual(await order('02-export'),[fourth.id,first,second,third.id]);
+  assert.deepEqual(await range(),[first,second,third.id]);
+  assert.equal(await current(),first);
+  assert.deepEqual(await draft(page,first),before);
+  assert.match(await el(page,'file-path').textContent(),/sections\/02-export\/pages\/p01-browser\.html$/);
+  await drop(thumb(second),fourth.id,false);
+  await page.waitForFunction(id=>document.querySelector('[data-section="02-export"] [data-page]')?.dataset.page===id,first);
+  assert.deepEqual(await order('02-export'),[first,second,third.id,fourth.id]);
+  await grip(second).press('Alt+ArrowDown');
+  await page.waitForFunction(id=>document.querySelector('[data-section="02-export"] [data-page]')?.dataset.page===id,fourth.id);
+  assert.deepEqual(await order('02-export'),[fourth.id,first,second,third.id]);
+  const empty=sectionAt(section).locator('summary');
+  await empty.click();
+  await grip(second).dragTo(empty);
+  await sectionAt(section).locator(thumb(second)).waitFor();
+  assert.deepEqual(await order(section),[first,second,third.id]);
+  assert.deepEqual(await order('02-export'),[fourth.id]);
+  await grip(second).press('Escape');
+  assert.deepEqual(await range(),[]);
+  await page.reload();
+  await thumb(first).waitFor();
+  assert.equal(await current(),first);
+  assert.deepEqual(await order(section),[first,second,third.id]);
+  assert.deepEqual(await draft(page,first),before);
 },{extraSection:[third,fourth]});
 
 regression('reload-preserves-collapsed-outline-sections',async({open})=>{
@@ -1927,6 +1996,253 @@ regression('line-styles-and-elbow-interaction',async({root,open})=>{
   assert.deepEqual(stored.from,{target:'picture',side:'right'});assert.equal(stored.elbow,bent.elbow);
   await page.reload();await waitStatus(page,'与源文件一致');await layer(page,id).click();
   assert.equal(await style.inputValue(),'elbow-arrow');
+});
+
+regression('shape-gallery-insert-style-and-writeback',async({root,open})=>{
+  const page=await open(), trigger=el(page,'open-shapes'), gallery=el(page,'shape-gallery'), slide=el(page,'slide');
+  await trigger.click();
+  await gallery.waitFor();
+  assert.equal(await gallery.locator('#block-shapes button').count(),9);
+  assert.equal(await gallery.locator('#basic-shapes button').count(),6);
+  if(process.env.STUDIO_SHAPES_QA)await page.screenshot({path:join(process.env.STUDIO_SHAPES_QA,'shape-gallery.png')});
+  await page.keyboard.press('Escape');await gallery.waitFor({state:'hidden'});
+  await trigger.press('Enter');
+  await gallery.getByRole('button',{name:'弧形箭头',exact:true}).press('Enter');
+  await gallery.waitFor({state:'hidden'});
+  const added=(await draft(page,first)).objects.at(-1);
+  assert.equal(added.type,'shape');assert.equal(added.shape,'curved-arrow');
+  const art=slide.locator(`[data-edit-id="${added.id}"] .shape-art path`);
+  assert.equal(await art.getAttribute('fill'),THEME.accent);
+  assert.equal(await el(page,'object-name').textContent(),'弧形箭头');
+  await el(page,'border-properties').locator('summary').click();
+  const stroke=el(page,'border-properties').locator('[data-prop="borderWidth"]');
+  await stroke.fill('6');await stroke.press('Tab');
+  assert.equal(await art.getAttribute('stroke-width'),'6');
+  if(process.env.STUDIO_SHAPES_QA)await page.screenshot({path:join(process.env.STUDIO_SHAPES_QA,'inserted-shape.png')});
+  await review(page);await approve(page,200);await waitStatus(page,'与源文件一致');
+  const html=await saved(root,first);
+  assert.match(html,/class="shape-art"/);
+  assert.deepEqual(readHTML(html,first).objects.at(-1),{...added,borderWidth:6});
+  await page.reload();await waitStatus(page,'与源文件一致');
+  assert.equal(await art.getAttribute('stroke-width'),'6');
+  await page.setViewportSize({width:390,height:800});
+  await trigger.click();await gallery.waitFor();
+  const bounds=await gallery.boundingBox();
+  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=390&&bounds.y>=0&&bounds.y+bounds.height<=800,JSON.stringify(bounds));
+  if(process.env.STUDIO_SHAPES_QA)await page.screenshot({path:join(process.env.STUDIO_SHAPES_QA,'shape-gallery-mobile.png')});
+});
+
+regression('group-aspect-ratio-fields-keyboard-and-drag',async({open})=>{
+  const page=await open(), slide=el(page,'slide'), width=el(page,'selection-w'), height=el(page,'selection-h'), lock=el(page,'selection-lock-ratio');
+  const boxSize=async()=>[Number(await width.inputValue()),Number(await height.inputValue())];
+  const resize=async(field,value)=>{await field.fill(String(value));await field.press('Tab');};
+  await layer(page,'picture').click();await el(page,'ungroup-selection').click();
+  await layer(page,'picture').click();await layer(page,'label').click({modifiers:['Shift']});
+  await el(page,'group-selection').click();
+  assert.deepEqual(await boxSize(),[390,220]);
+  assert.equal(await lock.isChecked(),true);
+  await resize(width,468);assert.deepEqual(await boxSize(),[468,264]);
+  const before=await draft(page,first);
+  await lock.uncheck();assert.deepEqual(await draft(page,first),before);
+  const handle=slide.locator('.resize');
+  assert.match(await handle.getAttribute('aria-label'),/自由缩放/);
+  await resize(width,510);assert.deepEqual(await boxSize(),[510,264]);
+  await handle.press('Shift+ArrowDown');assert.deepEqual(await boxSize(),[510,274]);
+  await handle.press('ControlOrMeta+z');assert.deepEqual(await boxSize(),[510,264]);
+  const dragHandle=async(dx,dy)=>{
+    const r=await handle.boundingBox(), bounds=await slide.boundingBox(), scale=bounds.width/1280;
+    const x=r.x+r.width/2, y=r.y+r.height/2;
+    await drag(page,[x,y],[x+dx*scale,y+dy*scale]);await page.mouse.up();
+  };
+  await dragHandle(40,-30);assert.deepEqual(await boxSize(),[550,234]);
+  const resized=await draft(page,first);
+  assert.deepEqual(resized.groups,[['picture','label']]);
+  assert.equal(resized.objects[0].image,before.objects[0].image);
+  assert.equal(resized.objects[1].size,before.objects[1].size);
+  assert.deepEqual(resized.objects.at(-1),source.objects.at(-1));
+  if(process.env.STUDIO_SHAPES_QA)await page.screenshot({path:join(process.env.STUDIO_SHAPES_QA,'group-resize.png')});
+  await lock.check();
+  await dragHandle(55,23.4);assert.deepEqual(await boxSize(),[605,257]);
+  assert.deepEqual((await draft(page,first)).groups,resized.groups);
+});
+
+regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',async({root,open})=>{
+  const page=await open(), openBands=el(page,'page-bands-open'), dialog=el(page,'page-bands-dialog');
+  const field=name=>dialog.locator(`[name="${name}"]`);
+  const bytes=await Promise.all([saved(root,first),saved(root,second)]);
+  await el(page,'slide').press('Escape');
+  await openBands.click();
+  await field('header-text').fill('统一页眉 <标题>');
+  await field('header-align').selectOption('center');
+  await field('header-size').fill('20');
+  await field('footer-text').fill('统一页脚');
+  await field('footer-color').fill('#065fa9');
+  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'page-bands.png'),animations:'disabled'});
+  await el(page,'page-bands-submit').click();
+  await dialog.waitFor({state:'hidden'});
+  const header=el(page,'slide').locator('.deck-header'), footer=el(page,'slide').locator('.deck-footer');
+  const styles=el=>el.evaluate(node=>[node.textContent,node.style.textAlign,node.style.fontSize,node.style.color]);
+  assert.deepEqual(await styles(header),['统一页眉 <标题>','center','20px','rgb(23, 59, 89)']);
+  const footerStyle=await styles(footer);
+  assert.deepEqual(footerStyle,['统一页脚','right','16px','rgb(6, 95, 169)']);
+  await go(page,second);
+  assert.deepEqual(await styles(footer),footerStyle);
+  await openBands.click();
+  await field('footer-text').fill('从第二页统一修改');
+  await el(page,'page-bands-submit').click();
+  await dialog.waitFor({state:'hidden'});
+  await go(page,first);
+  assert.equal(await footer.textContent(),'从第二页统一修改');
+  await page.reload();
+  await footer.waitFor();
+  assert.equal(await footer.textContent(),'从第二页统一修改');
+  assert.deepEqual(await Promise.all([saved(root,first),saved(root,second)]),bytes);
+  await el(page,'export-all-html').click();
+  const pending=page.waitForEvent('download');
+  await el(page,'choose-export-download').click();
+  const html=await readFile(await (await pending).path(),'utf8');
+  assert.equal((html.match(/<footer class="deck-footer"[^>]*>从第二页统一修改<\/footer>/g)??[]).length,2);
+});
+
+regression('wheel-zoom-and-middle-drag-object',async({open})=>{
+  const page=await open(), slide=el(page,'slide'), stage=el(page,'stage');
+  const scale=()=>slide.evaluate(node=>node.getBoundingClientRect().width/node.offsetWidth);
+  const before=await scale();
+  await stage.hover();
+  await page.mouse.wheel(0,-120);
+  assert.equal(await scale(),before);
+  await page.keyboard.down('Control');
+  try{
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(value=>document.getElementById('slide').getBoundingClientRect().width/
+      document.getElementById('slide').offsetWidth>value,before);
+  }finally{await page.keyboard.up('Control');}
+  const object=slide.locator('[data-edit-id="edge"]');
+  await object.scrollIntoViewIfNeeded();
+  const rect=await object.boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.down({button:'middle'});
+  await page.mouse.move(rect.x+rect.width/2-24,rect.y+rect.height/2-16,{steps:5});
+  await page.mouse.up({button:'middle'});
+  const changed=(await draft(page,first)).objects.find(o=>o.id==='edge');
+  assert.ok(changed.x<1130&&changed.y<610);
+  await el(page,'object-geometry').locator('summary').click();
+  await el(page,'object-lock-ratio').check();
+  const w=page.locator('[data-prop="w"]'), h=page.locator('[data-prop="h"]');
+  await w.fill('90');await w.press('Tab');
+  assert.equal(await h.inputValue(),'66');
+  await el(page,'object-lock-ratio').uncheck();
+  await w.fill('100');await w.press('Tab');
+  assert.equal(await h.inputValue(),'66');
+  await el(page,'add-text').click();
+  const textWidth=Number(await w.inputValue()), textHeight=await h.inputValue();
+  const widthDot=slide.locator('[data-resize-axis=w]');
+  await widthDot.press('Shift+ArrowRight');
+  assert.equal(Number(await w.inputValue()),textWidth+10);
+  assert.equal(await h.inputValue(),textHeight);
+  await el(page,'object-lock-ratio').check();
+  assert.equal(await widthDot.count(),0);
+  await el(page,'object-lock-ratio').uncheck();
+  await el(page,'zoom-fit').click();
+  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'canvas-resize.png')});
+});
+
+regression('review-html-offline-save-current-or-all',async({root})=>{
+  const {renderReviewHTML}=await import('../workbench/review-html.mjs');
+  const {freezeReviewPage,parseReviewFile}=await import('../workbench/review.mjs');
+  const third='p03-browser', workspaceId='dc44c809-2390-4ac2-a456-e67810a5f18d';
+  const snapshots=[...pages,{...target,id:third,title:'最后一页'}].map(model=>freezeReviewPage(model,{
+    view:'source',sourceRevision:revision(renderHTML(model)),sourceModifiedAt:'2026-12-10T00:00:00.000Z'
+  }));
+  const html=await renderReviewHTML(snapshots,{title:'Offline',embeddedFaces:'',licenses:''},{workspaceId});
+  const original=join(root,'review.html'), copy=join(root,'selected.html');
+  await writeFile(original,html);
+  const context=await browser.newContext({offline:true,acceptDownloads:true});
+  const noScript=await browser.newContext({offline:true,javaScriptEnabled:false});
+  try{
+    await context.addInitScript(()=>{
+      window.pickerMode='cancel';
+      window.showSaveFilePicker=async options=>{
+        window.pickerOptions=options;
+        if(window.pickerMode==='cancel')throw new DOMException('Canceled','AbortError');
+        if(window.pickerMode==='blocked')throw new DOMException('Blocked','SecurityError');
+        return {createWritable:async()=>({
+          write:async blob=>{window.pickerHTML=await blob.text();},
+          close:async()=>{window.pickerClosed=true;}
+        })};
+      };
+    });
+    const page=await context.newPage();
+    page.setDefaultTimeout(4000);
+    await page.goto(pathToFileURL(original).href+'#page-'+second);
+    const open=el(page,'sr-save-open'), dialog=el(page,'sr-save-dialog'), saveCurrent=el(page,'sr-save-current'), saveAll=el(page,'sr-save-all');
+    const toggle=el(page,'sr-review-toggle'), body=el(page,'sr-body');
+    await toggle.click();
+    await body.fill('尚未提交');
+    await open.click();
+    assert.equal(await dialog.isVisible(),false);
+    assert.equal(await body.evaluate(node=>node===document.activeElement),true);
+    await body.fill('另一页的批注');
+    await el(page,'sr-submit').click();
+    await open.click();
+    assert.equal(await saveCurrent.textContent(),'保存本页');
+    assert.equal(await saveAll.textContent(),'保存全部');
+    await saveAll.click();
+    assert.equal(await dialog.isVisible(),true,'canceling native save keeps the selection open');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    await el(page,'sr-prev').click();
+    await body.fill('应保留的批注');
+    await el(page,'sr-submit').click();
+    await open.click();
+    const preview=process.env.STUDIO_EXPORT_PREVIEW;
+    if(preview)await page.screenshot({path:join(preview,'review-save-pages.png')});
+    await page.setViewportSize({width:360,height:720});
+    const bounds=await dialog.boundingBox();
+    assert.ok(bounds.x>=0&&bounds.x+bounds.width<=360);
+    if(preview)await page.screenshot({path:join(preview,'review-save-pages-narrow.png')});
+    await page.evaluate(()=>{window.pickerMode='write';});
+    await saveCurrent.click();
+    await dialog.waitFor({state:'hidden'});
+    const native=await page.evaluate(()=>({html:window.pickerHTML,closed:window.pickerClosed,options:window.pickerOptions}));
+    assert.equal(native.closed,true);
+    assert.match(native.options.suggestedName,/\.html$/);
+    const packet=parseReviewFile(native.html);
+    assert.equal(packet.workspaceId,workspaceId);
+    assert.deepEqual(packet.pages.map(p=>p.id),[first]);
+    assert.deepEqual(packet.operations.map(o=>o.body),['应保留的批注']);
+    const unsaved=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    assert.equal(await unsaved(),true,'the omitted page still has unsaved feedback');
+    await page.evaluate(()=>{window.pickerMode='blocked';});
+    await open.click();
+    await saveCurrent.click();
+    await el(page,'sr-save-status').getByText(/无法打开另存为/).waitFor();
+    const download=page.waitForEvent('download');
+    await saveAll.click();
+    await (await download).saveAs(copy);
+    const full=parseReviewFile(await readFile(copy,'utf8'));
+    assert.deepEqual(full.pages.map(p=>p.id),[first,second,third]);
+    assert.deepEqual(full.operations.map(o=>o.pageId),[second,first]);
+    assert.equal(await unsaved(),false);
+    assert.equal(await readFile(original,'utf8'),html);
+    const reopened=await context.newPage();
+    await reopened.goto(pathToFileURL(copy).href);
+    assert.deepEqual(await reopened.locator('main > .sheet').evaluateAll(nodes=>nodes.map(node=>node.id)),
+      ['page-'+first,'page-'+second,'page-'+third]);
+    await el(reopened,'sr-review-toggle').click();
+    assert.match(await el(reopened,'sr-threads').textContent(),/应保留的批注/);
+    await el(reopened,'sr-next').click();
+    assert.equal(await el(reopened,'sr-page').inputValue(),second);
+    await el(reopened,'sr-save-open').click();
+    assert.equal(await el(reopened,'sr-save-current').isVisible(),true);
+    const plain=await noScript.newPage();
+    await plain.goto(pathToFileURL(copy).href);
+    assert.deepEqual(await plain.locator('#sr-fallback a').allTextContents(),['1. '+source.title,'2. '+target.title,'3. 最后一页']);
+    await plain.locator('#sr-fallback a').last().click();
+    assert.equal(new URL(plain.url()).hash,'#page-'+third);
+    assert.equal(await el(plain,'sr-save-open').isVisible(),false);
+  }finally{await Promise.all([context.close(),noScript.close()]);}
 });
 
 regression('review-html-offline-copy-and-json',async({root})=>{

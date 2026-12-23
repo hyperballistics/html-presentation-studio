@@ -1,7 +1,7 @@
 import {readFile,mkdir,realpath} from 'node:fs/promises';
 import {resolve, relative, sep, isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
-import {pageSize, readHTML, renderHTML} from '../workbench/model.mjs';
+import {pageSize, readHTML, renderHTML, validatePageBands} from '../workbench/model.mjs';
 import {fileState,publish,withWriteLock} from './storage.mjs';
 import {refreshContext} from './context.mjs';
 import {refuseLegacy,sopPolicy} from './sop-policy.mjs';
@@ -19,6 +19,7 @@ export async function openWorkspace(directory) {
   const slug = x=>typeof x==='string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(x);
   const inside = full => { const rel=relative(root,full); return rel && rel!=='..' && !rel.startsWith('..'+sep) && !isAbsolute(rel); };
   if (manifest.version!==1 || typeof manifest.title!=='string' || !Array.isArray(manifest.sections) || !manifest.sections.length) throw new Error('manifest 无效。');
+  if(Object.hasOwn(manifest,'pageBands'))validatePageBands(manifest.pageBands);
   for (const section of manifest.sections) {
     if (!slug(section.id) || sectionIds.has(section.id) || typeof section.title!=='string' || section.context!==`sections/${section.id}/section.md` || !Array.isArray(section.pages)) throw new Error('章节配置无效。');
     sectionIds.add(section.id);
