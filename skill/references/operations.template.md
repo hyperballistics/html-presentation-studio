@@ -33,6 +33,20 @@ In supported workbenches, **图片 → 缩放模式** defaults to proportional r
 - **批注** in the top toolbar switches the right sidebar between Properties and the current page’s discussions. Use **新建** to comment on the whole page or an object; switching back preserves the selection and unsent text. Open a discussion to reply, resolve, or reopen it. A missing object does not delete its thread. Posted comments are saved in `.runtime/reviews/`, independent of source, browser drafts, and SOP approvals. Resolving a thread does not authorize a write or approve a page. Git does not transfer the local review store.
 - In versions that support offline review, ordinary Studio HTML exports allow comments by default but do not include existing threads unless selected. Review copies open in a single-slide player; click the page count to jump, and use the comment icon to open or close review without losing text. Return a downloaded commented HTML copy or feedback JSON via **批注 → ⋯ → 导入审阅反馈**. Preview and confirm the selected pages; an export from another workspace can only be previewed. PDF and command-line exports do not carry comments. For exact controls and workspace migration, use the workspace README.
 
+### Review handoff
+
+For ordinary review across sessions or clients, use Studio's page or object comment when available. When relaying a browser comment, use this format in the handoff:
+
+```text
+Workspace: <target workspace>
+Page: <stable page ID> | <visible page number and title, if available>
+Reviewed state: <saved revision, browser draft, or export identifier>
+Target: <object ID, or marked screenshot or distinctive nearby text>
+Request: <user's note and any explicit scope or authorization>
+```
+
+Match the page ID and reviewed state against the target before editing. A visible number can differ from outline position. If the viewport coordinates are the only clue and the current page cannot be established, ask for the page or a screenshot with enough context to identify it. If the reviewed state differs from the writable source, inspect the affected scope and preserve the user's latest edits. For a user-edited page, reload the authorized baseline before working on the requested dimension, such as layout or copy. Treat a comment or screenshot as review evidence. Use the workspace's normal authorization and version checks for writeback and the dedicated protocol for single-object proposals.
+
 ## Smart Drag Alignment
 
 In workbenches with smart alignment, drag a picture, text box, or group near a page or object edge or center line to snap along either axis. The dashed guides are preview-only. Hold `Alt` (`⌥ Option` on Mac) while dragging to bypass snap, then release the key to restore it. Press `Esc` to cancel the drag. Dropping records one undoable draft change; no guides are saved or exported.
