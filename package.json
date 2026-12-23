@@ -43,6 +43,6 @@
     "prosemirror-model": "1.25.13",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.44.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
