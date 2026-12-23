@@ -352,7 +352,7 @@
         <button type="button" class="page-band-zone" data-band="footer" aria-controls="page-band-footer" aria-pressed="false"><span>页脚</span></button>
         <div class="page-band-ruler" data-axis="x" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
         <div class="page-band-ruler" data-axis="y" aria-hidden="true"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>
-        <button id="footer-position-handle" type="button" aria-label="移动页脚位置" title="拖动或按方向键移动页脚" hidden></button>
+        <button id="band-position-handle" type="button" aria-label="移动页眉位置" title="拖动或按方向键调整位置"></button>
       </div>
     </div>
     <div class="page-band-tabs" role="group" aria-label="页眉和页脚">
@@ -365,6 +365,10 @@
         <label class="field">对齐<select name="header-align"><option value="left">左对齐</option><option value="center">居中</option><option value="right">右对齐</option></select></label>
         <label class="field">字号<input name="header-size" type="number" min="10" max="32" required></label>
         <label class="field">颜色<input name="header-color" type="color"></label>
+      </div>
+      <div class="pairs">
+        <label class="field">X · 横向锚点 (%)<input name="header-x" type="number" min="5" max="95" step="1"></label>
+        <label class="field">Y · 距顶部 (%)<input name="header-y" type="number" min="0" max="80" step="1" placeholder="3"></label>
       </div>
     </fieldset>
     <fieldset id="page-band-footer" aria-label="页脚" hidden>

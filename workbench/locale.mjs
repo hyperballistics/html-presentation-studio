@@ -2,7 +2,11 @@
 // Rows: Simplified Chinese, English, Traditional Chinese (omitted if unchanged).
 const messages=new Map([
   ["移动页脚位置","Move footer anchor","移動頁尾位置"],
-  ["拖动或按方向键移动页脚","Drag or use arrow keys to move the footer","拖曳或按方向鍵移動頁尾"],
+  ["移动页眉位置","Move header anchor","移動頁首位置"],
+  ["拖动或按方向键调整位置","Drag or use arrow keys to adjust position","拖曳或按方向鍵調整位置"],
+  ["Y · 距顶部 (%)","Y · From top (%)","Y · 距頂部 (%)"],
+  ["调整选区宽度","Resize selection width","調整選取範圍寬度"],
+  ["调整选区高度","Resize selection height","調整選取範圍高度"],
   ["页面设置","Page Settings","頁面設定"],
   ["X · 横向锚点 (%)","X · Horizontal anchor (%)","X · 水平錨點 (%)"],
   ["Y · 距底部 (%)","Y · From bottom (%)","Y · 距底部 (%)"],

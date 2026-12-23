@@ -2047,7 +2047,7 @@ regression('group-aspect-ratio-fields-keyboard-and-drag',async({open})=>{
   const handle=slide.locator('.resize');
   assert.match(await handle.getAttribute('aria-label'),/自由缩放/);
   await resize(width,510);assert.deepEqual(await boxSize(),[510,264]);
-  await handle.press('Shift+ArrowDown');assert.deepEqual(await boxSize(),[510,274]);
+  await handle.press('Shift+ArrowDown');assert.deepEqual(await boxSize(),[529,274]);
   await handle.press('ControlOrMeta+z');assert.deepEqual(await boxSize(),[510,264]);
   const dragHandle=async(dx,dy)=>{
     const r=await handle.boundingBox(), bounds=await slide.boundingBox(), scale=bounds.width/1280;
@@ -2064,6 +2064,43 @@ regression('group-aspect-ratio-fields-keyboard-and-drag',async({open})=>{
   await lock.check();
   await dragHandle(55,23.4);assert.deepEqual(await boxSize(),[605,257]);
   assert.deepEqual((await draft(page,first)).groups,resized.groups);
+});
+
+regression('shift-resize-and-three-handles-on-marquee-selection',async({open})=>{
+  const page=await open(), slide=el(page,'slide'), lock=el(page,'selection-lock-ratio');
+  const corner=slide.locator('.resize'), side=axis=>slide.locator(`[data-resize-axis="${axis}"]`);
+  const size=()=>slide.locator('.selection').evaluate(el=>[parseFloat(el.style.width),parseFloat(el.style.height)]);
+  const bounds=await slide.boundingBox(), scale=bounds.width/1280;
+  const point=(x,y)=>[bounds.x+x*scale,bounds.y+y*scale];
+  async function dragResize(handle,dx,dy){
+    const r=await handle.boundingBox(), x=r.x+r.width/2,y=r.y+r.height/2;
+    await drag(page,[x,y],[x+dx*scale,y+dy*scale]);
+  }
+  await layer(page,'picture').click();await el(page,'ungroup-selection').click();
+  await layer(page,'label').click();
+  const objectLock=el(page,'object-lock-ratio');
+  await objectLock.uncheck();
+  await dragResize(corner,40,0);
+  assert.deepEqual(await size(),[200,60]);
+  await page.keyboard.down('Shift');
+  assert.deepEqual(await size(),[195,73]);
+  await page.keyboard.up('Shift');
+  assert.deepEqual(await size(),[200,60]);
+  await page.keyboard.down('Shift');await page.mouse.up();await page.keyboard.up('Shift');
+  assert.deepEqual(await size(),[195,73]);
+  await el(page,'undo').click();
+  await layer(page,'connector').click();await el(page,'delete').click();
+  await drag(page,point(160,140),point(590,400));await page.mouse.up();
+  assert.ok(await corner.isVisible()&&await side('w').isVisible()&&await side('h').isVisible());
+  assert.deepEqual(await size(),[390,220]);
+  await lock.uncheck();
+  await dragResize(side('w'),39,65);await page.mouse.up();
+  assert.deepEqual(await size(),[429,220]);
+  await page.keyboard.down('Shift');
+  await dragResize(side('h'),-50,22);await page.mouse.up();await page.keyboard.up('Shift');
+  assert.deepEqual(await size(),[472,242]);
+  assert.equal(await lock.isChecked(),false);
+  if(process.env.STUDIO_SHAPES_QA)await page.screenshot({path:join(process.env.STUDIO_SHAPES_QA,'marquee-resize.png')});
 });
 
 regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',async({root,open})=>{
@@ -2101,18 +2138,26 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   await field('header-text').fill('统一页眉 <标题>');
   await field('header-align').selectOption('center');
   await field('header-size').fill('20');
+  const handle=el(page,'band-position-handle'), sheet=el(page,'page-bands-sheet');
+  async function dragAnchor(x,y){
+    const target=await sheet.boundingBox(), grip=await handle.boundingBox();
+    await drag(page,[grip.x+grip.width/2,grip.y+grip.height/2],[target.x+target.width*x,target.y+target.height*y]);
+    await page.mouse.up();
+  }
+  await dragAnchor(.65,.12);
+  assert.equal(await field('header-x').inputValue(),'65');
+  assert.equal(await field('header-y').inputValue(),'12');
+  await handle.press('ArrowDown');
+  assert.equal(await field('header-y').inputValue(),'13');
+  assert.equal(await preview.locator('.deck-header').evaluate(el=>el.style.top),'13%');
+  if(process.env.STUDIO_EXPORT_PREVIEW)await page.screenshot({path:join(process.env.STUDIO_EXPORT_PREVIEW,'page-bands-header.png'),animations:'disabled'});
   await bandsTab('footer').click();
   assert.ok(await field('footer-text').evaluate(node=>node===document.activeElement));
   await field('footer-text').fill('统一页脚');
   await field('footer-color').fill('#065fa9');
   assert.equal(await field('footer-x').getAttribute('placeholder'),'95');
-  const handle=el(page,'footer-position-handle'), sheet=el(page,'page-bands-sheet');
   assert.equal(await sheet.locator('.page-band-ruler:visible').count(),2);
-  const target=await sheet.boundingBox(), grip=await handle.boundingBox();
-  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);
-  await page.mouse.down();
-  await page.mouse.move(target.x+target.width*.84,target.y+target.height*.88,{steps:5});
-  await page.mouse.up();
+  await dragAnchor(.84,.88);
   assert.equal(await field('footer-x').inputValue(),'84');
   assert.equal(await field('footer-y').inputValue(),'12');
   await handle.press('ArrowUp');
@@ -2121,7 +2166,7 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   assert.equal(await manifest(),initialManifest);
   const position=node=>node.evaluate(el=>[el.style.right,el.style.bottom]);
   assert.deepEqual(await position(preview.locator('.deck-footer')),['16%','12%']);
-  assert.equal(await el(page,'page-bands-sheet').evaluate(el=>el.style.getPropertyValue('--footer-x')),'84%');
+  assert.equal(await el(page,'page-bands-sheet').evaluate(el=>el.style.getPropertyValue('--band-x')),'84%');
   assert.equal(await preview.locator('.deck-header').evaluate(node=>node.style.fontSize),'20px');
   assert.equal(await preview.locator('.deck-footer').evaluate(node=>node.style.color),'rgb(6, 95, 169)');
   if(process.env.STUDIO_EXPORT_PREVIEW){
@@ -2137,6 +2182,7 @@ regression('shared-page-bands-apply-across-sizes-without-writing-page-entities',
   const styles=el=>el.evaluate(node=>[node.textContent,node.style.textAlign,node.style.fontSize,node.style.color]);
   assert.deepEqual(await styles(header),['统一页眉 <标题>','center','20px','rgb(23, 59, 89)']);
   const footerStyle=await styles(footer);
+  assert.equal(await header.evaluate(el=>el.style.top),'13%');
   assert.deepEqual(footerStyle,['统一页脚','right','16px','rgb(6, 95, 169)']);
   await go(page,second);
   assert.deepEqual(await styles(footer),footerStyle);
@@ -2202,9 +2248,13 @@ regression('wheel-zoom-and-middle-drag-object',async({open})=>{
   await el(page,'add-text').click();
   const textWidth=Number(await w.inputValue()), textHeight=await h.inputValue();
   const widthDot=slide.locator('[data-resize-axis=w]');
-  await widthDot.press('Shift+ArrowRight');
-  assert.equal(Number(await w.inputValue()),textWidth+10);
+  await widthDot.press('ArrowRight');
+  assert.equal(Number(await w.inputValue()),textWidth+1);
   assert.equal(await h.inputValue(),textHeight);
+  const heightDot=slide.locator('[data-resize-axis=h]');
+  await heightDot.press('Shift+ArrowDown');
+  assert.equal(Number(await h.inputValue()),Number(textHeight)+10);
+  assert.equal(Number(await w.inputValue()),Math.round((textWidth+1)*(Number(textHeight)+10)/Number(textHeight)));
   await el(page,'object-lock-ratio').check();
   assert.equal(await widthDot.count(),0);
   await el(page,'object-lock-ratio').uncheck();

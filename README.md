@@ -114,7 +114,7 @@ npm run test:browser
 
 ### 统一页眉和页脚
 
-双击任一页顶部或底部的留白，直接打开页眉或页脚；也可以取消对象选中后，从右侧「属性 → 页面设置」打开「页眉和页脚」。点击预览上的区域或用「页眉／页脚」切换；文本、对齐、字号和颜色会即时预览。页脚可设 X（按对齐方式定位的横向锚点，从左侧计算）和 Y（距底部），均为页面百分比；可在预览里沿百分比标尺拖动蓝色锚点，或聚焦后用方向键微调；清空坐标恢复默认位置。清空文本可移除对应区域。点「应用到全部」后才保存，按 Esc 或「取消」退出不保存。设置保存在清单，画布、缩略图、放映及 HTML/PDF 导出共享这组样式，不改页面实体或草稿。启用章协作的工作区不开放此入口，已批准的导出规则不变。
+双击任一页顶部或底部的留白，直接打开页眉或页脚；也可以取消对象选中后，从右侧「属性 → 页面设置」打开「页眉和页脚」。点击预览上的区域或用「页眉／页脚」切换；文本、对齐、字号和颜色会即时预览。页眉、页脚都可设 X（横向对齐锚点，从左侧计算）和 Y（页眉距顶部、页脚距底部），均为页面百分比；可在预览里沿百分比标尺拖动蓝色锚点，或聚焦后用方向键微调；清空坐标恢复默认位置。清空文本可移除对应区域。点「应用到全部」后才保存，按 Esc 或「取消」退出不保存。设置保存在清单，画布、缩略图、放映及 HTML/PDF 导出共享这组样式，不改页面实体或草稿。启用章协作的工作区不开放此入口，已批准的导出规则不变。
 
 ### 批注审阅
 
@@ -162,7 +162,7 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 
 ### 框选、组合与快捷键
 
-- 在画布上按住 `Ctrl` 或 `⌘` 滚轮可围绕指针缩放视图；直接滚轮仍滚动画布。按住鼠标中键拖对象可移动单个、已选多个或组合。圆形尺寸手柄支持方向键微调；文本框在未锁定宽高比时还有独立调宽和调高的边点。单个形状或文本框可在「位置与尺寸」锁定宽高比。
+- 在画布上按住 `Ctrl` 或 `⌘` 滚轮可围绕指针缩放视图；直接滚轮仍滚动画布。按住鼠标中键拖对象可移动单个、已选多个或组合。缩放时按住 Shift 临时锁定宽高比，松开回到当前设置，适用于单个对象、框选和组合。框选和组合都有右下角、右边、底边三个圆形手柄；手柄支持方向键微调。文本框在未锁定宽高比时还有独立调宽和调高的边点。单个形状或文本框可在「位置与尺寸」锁定宽高比。
 - 用鼠标从画布或编辑区的空白处拖框，选中与框相交的对象。拖动可越过画布边缘，也可在框选时滚动编辑区以覆盖原先不可见的对象。画布和图层选中同步；按住 `Shift`（也可用 `Ctrl` / `⌘`）点击对象或图层可增减选择，`Shift` 拖框可追加，`Ctrl/⌘+A` 全选。也可直接在图层中加选。
 - 多选后点「组合」（`Ctrl/⌘+G`）；选中任一成员就选中整组。「取消组合」（`Ctrl/⌘+Shift+G`）恢复独立选择。拖任一选中成员移动。拖选框右下角、聚焦手柄后按方向键，或在「属性 → 选区位置与尺寸」输入宽高，都可缩放组合或多选。默认勾选「锁定宽高比」；取消勾选后，宽高独立调整，文字字号、线宽和图片自身的适应方式不变。组合不改变层序；已连接的箭头端点仍跟随对应锚点。
 - 右侧「属性」可整栏收起；切页或换选区不会自动打开。展开后，未选择对象时显示页面背景与切换动画，选中对象时显示相关属性与点击动画。点组标题（或聚焦后按 `Enter` / `Space`）独立展开，例如「位置与尺寸」「形状边框」；同一浏览器、同一工作区会记住各组的状态。
@@ -433,7 +433,7 @@ Use `Tab` to enter the object toolbar, `←` / `→` to move focus, `Home` / `En
 
 ### Shared Header and Footer
 
-Double-click blank space near the top or bottom of any slide to open its header or footer directly, or, with no object selected, open **Properties → Page Settings → Header and Footer**. Click a region in the preview or switch with the **Header / Footer** buttons. Text, alignment, size, and color update the preview immediately. For the footer, set X (the alignment anchor measured from the left) and Y (distance from the bottom) as percentages of the page. Drag the blue anchor in the preview against the percentage rulers, or focus it and use the arrow keys. Clear the coordinates to restore their defaults. Clear a text field to remove that region. Only **Apply to All** saves the changes; Esc or **Cancel** discards them. The manifest stores one shared style for the canvas, thumbnails, playback and HTML/PDF exports; page sources and drafts are untouched. This control is not available in SOP workspaces, and approved exports are unchanged.
+Double-click blank space near the top or bottom of any slide to open its header or footer directly, or, with no object selected, open **Properties → Page Settings → Header and Footer**. Click a region in the preview or switch with the **Header / Footer** buttons. Text, alignment, size, and color update the preview immediately. Set X (the alignment anchor measured from the left) and Y (measured from the top for headers or the bottom for footers) as percentages of the page. Drag the blue anchor in the preview against the percentage rulers, or focus it and use the arrow keys. Clear the coordinates to restore their defaults. Clear a text field to remove that region. Only **Apply to All** saves the changes; Esc or **Cancel** discards them. The manifest stores one shared style for the canvas, thumbnails, playback and HTML/PDF exports; page sources and drafts are untouched. This control is not available in SOP workspaces, and approved exports are unchanged.
 
 ### Reviewing with Comments
 
@@ -481,7 +481,7 @@ UI exports can include browser drafts and do not write back to source. Studio ca
 
 ### Marquee Selection, Groups, and Shortcuts
 
-- Hold `Ctrl` or `⌘` and scroll over the canvas to zoom around the pointer; scrolling without a modifier still pans the canvas. Drag with the middle mouse button to move an object, selection or group. The round resize handle supports arrow keys. Unlocked text boxes also have separate width and height handles. For a single shape or text box, set **Lock aspect ratio** under **Position and Size**.
+- Hold `Ctrl` or `⌘` and scroll over the canvas to zoom around the pointer; scrolling without a modifier still pans the canvas. Drag with the middle mouse button to move an object, selection or group. Hold Shift while resizing a single object, marquee selection, or group to temporarily preserve its aspect ratio; release Shift to resume the current setting. Marquee selections and groups have round handles at the bottom-right corner and the right and bottom edges. The handles support arrow keys. Unlocked text boxes also have separate width and height handles. For a single shape or text box, set **Lock aspect ratio** under **Position and Size**.
 - Drag a marquee from an empty area on the canvas or in the editor to select intersecting objects. You can drag past the canvas edges or scroll the editor during the drag to reach objects outside the original viewport. Canvas and layer selections stay in sync. `Shift`-click (or `Ctrl`/`⌘`-click) an object or layer to toggle it, `Shift`-drag to add a marquee selection, and `Ctrl/⌘+A` to select all. You can also extend the selection directly in the Layers list.
 - With several objects selected, click **Group** (`Ctrl/⌘+G`). Selecting one member selects the group. **Ungroup** (`Ctrl/⌘+Shift+G`) restores independent selection. Drag any selected member to move it. Resize a group or multi-selection by dragging the bottom-right handle, pressing arrow keys on the focused handle, or entering dimensions in **Properties → Selection Position and Size**. **Lock aspect ratio** is on by default. Turn it off to adjust width and height independently without changing font size, stroke widths, or individual picture fit modes. Grouping does not reorder layers. Connected endpoints still follow their anchors.
 - The whole **Properties** panel can be collapsed and stays closed when the page or selection changes. When open, it shows page background and transition settings if nothing is selected, or object properties and click animation settings when objects are selected. Click a group heading, or focus it and press `Enter` / `Space`, to toggle groups such as **Position and Size** or **Shape Border**. Each browser remembers group states for each workspace.

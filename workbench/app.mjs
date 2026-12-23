@@ -6,7 +6,7 @@ import {freezeReviewPage,reviewStatusVersion} from './review.mjs';
 import {renderReviewHTML} from './review-html.mjs';
 import {mountReviewImport} from './review-import.mjs';
 import {defaultFormat,pageFormats,pageSize,defaults,objectStyle,objectCSS,THEME,fontAssets,fontFace,validate,renderHTML,renderDeckHTML,borderDefaults,styleLimits,sides,arrowCSS,anchorPoint,endpointPoint,arrowRoute,arrowGeometry,withoutObjects,pdfPageCSS,selectGroups,regroup,setReveal,revealStep,isHexColor,isSourceURL,pageBackgroundStyle,cropBoxCSS,rasterPictureStyles,isRasterImage,rasterDataLimit,pageBodyLimit,pageObjectLimit,textStyleSegments,renderTextList,textListScope,setTextList,imageAdjustments,setTextColor,textRangeIsBold,setTextBold,replaceObjectText} from './model.mjs';
-import {shapePresets,renderShape,renderPageBands,footerDefaultX} from './model.mjs';
+import {shapePresets,renderShape,renderPageBands,bandDefaultX} from './model.mjs';
 import {selectionBounds,rectBetween,boxHits,transformSelection,fitToPage,alignmentUnits,alignSelection,distributeSelection,snapMove,resizePicture} from './selection.mjs';
 const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
 const make=(tag,classes='',text='')=>Object.assign(document.createElement(tag),{className:classes,textContent:text});
@@ -349,9 +349,9 @@ function selectionScale(bounds,{w=bounds.w,h=bounds.h},lock=selectionRatio.check
   const weights=bounds.w**2+bounds.h**2;
   return {ratio:weights?(w*bounds.w+h*bounds.h)/weights:1};
 }
-function selectionAxisScale(bounds,key,value){
-  const scale=value/bounds[key];
-  return selectionRatio.checked?{ratio:scale}:key==='w'?{scaleX:scale}:{scaleY:scale};
+function selectionAxisScale(bounds,key,value,lock=selectionRatio.checked){
+  const scale=bounds[key]?value/bounds[key]:1;
+  return lock?{ratio:scale}:key==='w'?{scaleX:scale}:{scaleY:scale};
 }
 function drawSelection(slide){
   slide.querySelectorAll('.selection,.selection-item,.arrow-handle').forEach(el=>el.remove());
@@ -363,36 +363,35 @@ function drawSelection(slide){
     const outline=make('div','selection-item');outline.dataset.selectionId=item.id;box(outline,item);slide.append(outline);
   }
   const selectionBox=make('div',`selection${multiple?' multi':''}`);box(selectionBox,bounds);
-  const handle=make('button','resize'); handle.type='button';
-  handle.title=t((multiple?selectionRatio.checked:locksObject(o))?'等比缩放选区（方向键）':'自由缩放选区（方向键）');
-  handle.setAttribute('aria-label',t('{0}，使用方向键',handle.title));
-  handle.addEventListener('keydown',e=>{
-    const d=deltas[e.key];if(!d||busy||pointer)return;e.preventDefault();e.stopPropagation();
-    const step=e.shiftKey?10:1;
-    if(multiple){
-      const key=d[0]?'w':'h', dimension=bounds[key];
-      if(dimension)transform(selectionAxisScale(bounds,key,dimension+(d[0]||d[1])*step),'resize-selection');
-    }else{
-      const dimensions=d[0]?{w:o.w+d[0]*step}:{h:o.h+d[1]*step};
-      const reference=pictureKeyResize?.object===o?pictureKeyResize.reference:o;
-      update(resizeObject(o,dimensions,canvasSize(),reference),'resize-key');
-      pictureKeyResize={object:active(),reference};
-    }
-    $('slide').querySelector('.resize')?.focus();
-  });
-  selectionBox.append(handle);slide.append(selectionBox);
-  if(o?.type==='text'&&!locksObject(o))for(const [axis,label] of [['w','调整文本框宽度'],['h','调整文本框高度']]){
-    const dot=make('button','resize-axis');
-    dot.type='button';dot.dataset.resizeAxis=axis;dot.title=t(label);dot.setAttribute('aria-label',dot.title);
-    dot.onkeydown=e=>{
-      const step=deltas[e.key]?.[axis==='w'?0:1];
-      if(!step||busy||pointer)return;
+  const locked=multiple?selectionRatio.checked:locksObject(o);
+  function addHandle(axis,label){
+    const handle=make('button',axis?'resize-axis':'resize');
+    handle.type='button';
+    if(axis)handle.dataset.resizeAxis=axis;
+    handle.title=t(label);
+    handle.setAttribute('aria-label',axis?handle.title:t('{0}，使用方向键',handle.title));
+    handle.onkeydown=e=>{
+      const d=deltas[e.key], key=axis??(d?.[0]?'w':'h');
+      const delta=d?.[key==='w'?0:1];
+      if(!delta||busy||pointer)return;
       e.preventDefault();e.stopPropagation();
-      update(resizeObject(o,{[axis]:o[axis]+step*(e.shiftKey?10:1)},canvasSize()),'resize-key');
-      slide.querySelector(`[data-resize-axis="${axis}"]`)?.focus();
+      const value=bounds[key]+delta*(e.shiftKey?10:1), lock=locked||e.shiftKey;
+      if(multiple)transform(selectionAxisScale(bounds,key,value,lock),'resize-selection');
+      else{
+        const reference=pictureKeyResize?.object===o&&pictureKeyResize.lock===lock?pictureKeyResize.reference:o;
+        update(resizeObject(o,{[key]:value},canvasSize(),reference,lock),'resize-key');
+        pictureKeyResize={object:active(),reference,lock};
+      }
+      slide.querySelector(axis?`[data-resize-axis="${axis}"]`:'.resize')?.focus();
     };
-    selectionBox.append(dot);
+    selectionBox.append(handle);
   }
+  addHandle(null,locked?'等比缩放选区（方向键）':'自由缩放选区（方向键）');
+  if(multiple||o?.type==='text'&&!locked){
+    addHandle('w',multiple?'调整选区宽度':'调整文本框宽度');
+    addHandle('h',multiple?'调整选区高度':'调整文本框高度');
+  }
+  slide.append(selectionBox);
 }
 function canvas() {
   endInline(false);
@@ -545,7 +544,7 @@ async function changeOutline(body) {
 }
 const pageBandsForm=$('page-bands-form'), pageBandsDialog=$('page-bands-dialog');
 const bandsPreview=$('page-bands-preview'), bandsSheet=$('page-bands-sheet'), bandsSlide=$('page-bands-slide');
-const bandRegions=['header','footer'], footerHandle=$('footer-position-handle');
+const bandRegions=['header','footer'], bandHandle=$('band-position-handle');
 let pageBandsSaving=false, bandsPreviewSize, bandsReturnFocus;
 const bandField=(name,key)=>pageBandsForm.elements[`${name}-${key}`];
 function readPageBands(preview=false){
@@ -553,7 +552,7 @@ function readPageBands(preview=false){
     const size=bandField(name,'size').valueAsNumber, text=bandField(name,'text').value.trim();
     const band={text:preview?text.replace(/[\x00-\x1f\x7f]/g,' '):text,align:bandField(name,'align').value,
       size:preview&&!(Number.isInteger(size)&&size>=10&&size<=32)?16:size,color:bandField(name,'color').value};
-    if(name==='footer')for(const key of ['x','y']){
+    for(const key of ['x','y']){
       const field=bandField(name,key);
       if(field.value!==''&&field.validity.valid)band[key]=field.valueAsNumber;
     }
@@ -562,11 +561,12 @@ function readPageBands(preview=false){
 }
 function refreshBandsPreview(){
   bandsSlide.querySelectorAll('.deck-header,.deck-footer').forEach(node=>node.remove());
-  const bands=readPageBands(true), footer=bands.footer;
-  bandField('footer','x').placeholder=String(footerDefaultX[footer.align]);
+  const bands=readPageBands(true), name=bandsSheet.dataset.activeBand;
+  for(const region of bandRegions)bandField(region,'x').placeholder=String(bandDefaultX[bands[region].align]);
   bandsSlide.insertAdjacentHTML('beforeend',renderPageBands(bands));
-  bandsSheet.style.setProperty('--footer-x',`${footer.x??footerDefaultX[footer.align]}%`);
-  bandsSheet.style.setProperty('--footer-y',`${footer.y??3}%`);
+  const band=bands[name];
+  bandsSheet.style.setProperty('--band-x',`${band.x??bandDefaultX[band.align]}%`);
+  bandsSheet.style.setProperty('--band-y',`${band.y??3}%`);
 }
 function fitBandsPreview(){
   if(!pageBandsDialog.open||!bandsPreviewSize)return;
@@ -580,53 +580,57 @@ function fitBandsPreview(){
 new ResizeObserver(fitBandsPreview).observe(bandsPreview);
 function selectBand(name){
   bandsSheet.dataset.activeBand=name;
-  footerHandle.hidden=name!=='footer';
+  bandHandle.setAttribute('aria-label',t(name==='header'?'移动页眉位置':'移动页脚位置'));
+  bandsSheet.querySelectorAll('[data-axis="y"] span').forEach((tick,i)=>{tick.textContent=name==='header'?i*25:100-i*25;});
+  refreshBandsPreview();
   for(const band of bandRegions)$('page-band-'+band).hidden=band!==name;
   for(const button of pageBandsForm.querySelectorAll('[data-band]'))button.setAttribute('aria-pressed',String(button.dataset.band===name));
   bandField(name,'text').focus({preventScroll:true});
 }
-function moveFooterAnchor(x,y){
+function moveBandAnchor(name,x,y){
   for(const [key,value] of [['x',x],['y',y]]){
-    const field=bandField('footer',key);
+    const field=bandField(name,key);
     field.value=Math.max(Number(field.min),Math.min(Number(field.max),Math.round(value)));
   }
   refreshBandsPreview();
 }
-let footerDrag;
-on('footer-position-handle','pointerdown',e=>{
+let bandDrag;
+on('band-position-handle','pointerdown',e=>{
   if(e.button!==0||!e.isPrimary||pageBandsSaving)return;
-  const {x,y, width,height}=footerHandle.getBoundingClientRect();
-  footerDrag={id:e.pointerId,x:e.clientX-x-width/2,y:e.clientY-y-height/2,startX:e.clientX,startY:e.clientY,moved:false};
-  footerHandle.setPointerCapture(e.pointerId);
+  e.preventDefault();
+  bandHandle.focus({preventScroll:true});
+  const name=bandsSheet.dataset.activeBand, band=readPageBands(true)[name];
+  bandDrag={id:e.pointerId,name,x:band.x??bandDefaultX[band.align],y:band.y??3,startX:e.clientX,startY:e.clientY,moved:false};
+  bandHandle.setPointerCapture(e.pointerId);
 });
-on('footer-position-handle','pointermove',e=>{
-  if(footerDrag?.id!==e.pointerId)return;
-  if(!footerDrag.moved&&Math.hypot(e.clientX-footerDrag.startX,e.clientY-footerDrag.startY)<2)return;
-  footerDrag.moved=true;
-  const {left,bottom,width,height}=bandsSheet.getBoundingClientRect();
-  moveFooterAnchor(100*(e.clientX-footerDrag.x-left)/width,100*(bottom-e.clientY+footerDrag.y)/height);
+on('band-position-handle','pointermove',e=>{
+  if(bandDrag?.id!==e.pointerId)return;
+  if(!bandDrag.moved&&Math.hypot(e.clientX-bandDrag.startX,e.clientY-bandDrag.startY)<2)return;
+  bandDrag.moved=true;
+  const {width,height}=bandsSheet.getBoundingClientRect(), {name,x,y,startX,startY}=bandDrag;
+  moveBandAnchor(name,x+100*(e.clientX-startX)/width,y+(name==='header'?100:-100)*(e.clientY-startY)/height);
 });
-on('footer-position-handle','lostpointercapture',()=>{footerDrag=null;});
-on('footer-position-handle','keydown',e=>{
+on('band-position-handle','lostpointercapture',()=>{bandDrag=null;});
+on('band-position-handle','keydown',e=>{
   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
   if(!delta)return;
   e.preventDefault();
-  const {footer}=readPageBands(true);
-  moveFooterAnchor((footer.x??footerDefaultX[footer.align])+delta[0],(footer.y??3)+delta[1]);
+  const name=bandsSheet.dataset.activeBand, band=readPageBands(true)[name];
+  moveBandAnchor(name,(band.x??bandDefaultX[band.align])+delta[0],(band.y??3)+delta[1]*(name==='header'?-1:1));
 });
 function openPageBands(name='header',returnFocus=$('page-bands-open')){
   if(!model||busy||previewSource||catalog.sop_enabled||pageBandsDialog.open)return;
   for(const region of bandRegions){
     const band=catalog.pageBands?.[region]??{text:'',align:region==='header'?'left':'right',size:16,color:THEME.component};
     for(const [key,value] of Object.entries(band))bandField(region,key).value=value;
+    for(const key of ['x','y'])bandField(region,key).value=band[key]??'';
   }
-  for(const key of ['x','y'])bandField('footer',key).value=catalog.pageBands?.footer[key]??'';
   $('page-bands-status').hidden=true;
   bandsReturnFocus=returnFocus;
   bandsPreviewSize=canvasSize();
   populate(bandsSlide,false,model,false);
   pageBandsDialog.showModal();
-  fitBandsPreview();refreshBandsPreview();selectBand(name);
+  fitBandsPreview();selectBand(name);
 }
 action('page-bands-open',()=>openPageBands());
 action('page-bands-cancel',()=>{if(!pageBandsSaving)pageBandsDialog.close();});
@@ -2015,7 +2019,7 @@ on('stage','scroll',()=>{
 });
 on('slide','pointermove',e=>{
   const p=pointer;if(p?.id!==e.pointerId)return;
-  const {cx,cy,o,mode,end,point,rect}=p, slide=$('slide');
+  const {cx,cy,o,mode,end,point}=p, slide=$('slide');
   if(!p.started&&Math.hypot(e.clientX-cx,e.clientY-cy)<3)return;
   p.started=true;
   if(mode==='marquee'){
@@ -2027,6 +2031,7 @@ on('slide','pointermove',e=>{
     return;
   }
   if(mode==='move')return previewMove(p,e);
+  if(mode==='resize')return previewResize(p,e);
   const {left,top}=slide.getBoundingClientRect(), {w:width,h:height}=canvasSize();
   const dx=(e.clientX-left)/editorScale-p.x, dy=(e.clientY-top)/editorScale-p.y;
   if(end){
@@ -2035,16 +2040,24 @@ on('slide','pointermove',e=>{
   }else if(mode==='bend'&&p.bend){
     const elbow=clamp(o.elbow+100*(p.bend.axis==='x'?dx:dy)/p.bend.span,1,99);
     p.objects=model.objects.map(item=>item.id===o.id?{...item,elbow}:item);
-  }else if(mode==='resize'&&o){
-    const w=o.w+(p.resizeAxis==='h'?0:dx),h=o.h+(p.resizeAxis==='w'?0:dy);
-    const dimensions=resizeObject(o,{w,h},{w:width,h:height},o,p.lockRatio);
-    p.objects=model.objects.map(item=>item.id===o.id?{...o,...dimensions}:item);
-  }else{
-    const change=selectionScale(rect,{w:rect.w+dx,h:rect.h+dy},p.lockRatio);
-    p.objects=transformSelection(model.objects,selection,change,rect,canvasSize());
   }
   drawTransformPreview(slide,p);
 });
+function previewResize(p,{clientX,clientY,shiftKey}){
+  p.cursor={clientX,clientY,shiftKey};
+  const slide=$('slide'), {left,top}=slide.getBoundingClientRect(), size=canvasSize();
+  const dx=(clientX-left)/editorScale-p.x, dy=(clientY-top)/editorScale-p.y;
+  const {rect,o,resizeAxis:axis}=p, lock=p.lockRatio||shiftKey;
+  const dimensions=axis==='w'?{w:rect.w+dx}:axis==='h'?{h:rect.h+dy}:{w:rect.w+dx,h:rect.h+dy};
+  if(o){
+    const next=resizeObject(o,dimensions,size,o,lock);
+    p.objects=model.objects.map(item=>item.id===o.id?{...o,...next}:item);
+  }else{
+    const change=axis?selectionAxisScale(rect,axis,dimensions[axis],lock):selectionScale(rect,dimensions,lock);
+    p.objects=transformSelection(model.objects,selection,change,rect,size);
+  }
+  drawTransformPreview(slide,p);
+}
 function drawTransformPreview(slide,p){
   if(p.mode!=='end'){
     for(const item of p.objects)if(item.type!=='arrow'&&selection.has(item.id)){
@@ -2074,6 +2087,9 @@ function previewMove(p,{clientX,clientY,altKey}){
   drawMoveGuides(slide,p,p.snapped??{});
 }
 for(const type of ['keydown','keyup'])document.addEventListener(type,e=>{
+  if(e.key==='Shift'&&pointer?.mode==='resize'&&pointer.cursor){
+    e.preventDefault();previewResize(pointer,{...pointer.cursor,shiftKey:e.shiftKey});
+  }
   if(e.key==='Alt'&&pointer?.snap&&pointer.cursor){
     e.preventDefault();previewMove(pointer,{...pointer.cursor,altKey:e.altKey});
   }
@@ -2195,6 +2211,7 @@ on('slide','pointerup',e=>{
   const clicked=p?.id===e.pointerId&&!p.middle&&p.mode==='move'&&p.hit&&!p.started&&
     Math.hypot(e.clientX-p.cx,e.clientY-p.cy)<3&&!modifier(e)&&!e.altKey;
   if(p?.id===e.pointerId&&p.mode==='move'&&p.started)previewMove(p,e);
+  if(p?.id===e.pointerId&&p.mode==='resize'&&p.started)previewResize(p,e);
   finishPointer(e,true);
   const o=active();
   const node=clicked&&isCanvasText(o)&&o.id===p.hit?canvasObjectAt(e):null;

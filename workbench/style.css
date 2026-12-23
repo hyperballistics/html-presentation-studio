@@ -524,13 +524,15 @@ body.printing #print-deck{display:block;position:absolute;left:-1000000px;top:0}
 .page-band-ruler span:nth-child(5){--mark:100%}
 .page-band-ruler[data-axis=x] span{left:var(--mark);translate:-50% 0}
 .page-band-ruler[data-axis=y] span{top:var(--mark);right:7px;translate:0 -50%}
-#page-bands-sheet[data-active-band=footer] .page-band-ruler::after{content:'';position:absolute;background:var(--accent)}
-#page-bands-sheet .page-band-ruler[data-axis=x]::after{left:var(--footer-x);bottom:0;width:2px;height:7px}
-#page-bands-sheet .page-band-ruler[data-axis=y]::after{right:0;bottom:var(--footer-y);width:7px;height:2px}
-#footer-position-handle{position:absolute;z-index:1;left:var(--footer-x);bottom:var(--footer-y);translate:-50% 50%;width:24px;height:24px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none}
-#footer-position-handle::after{content:'';width:10px;height:10px;border:2px solid white;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-#footer-position-handle:is(:hover,:focus-visible){background:var(--soft)}
-#footer-position-handle:active{cursor:grabbing}
+.page-band-ruler::after{content:'';position:absolute;background:var(--accent)}
+#page-bands-sheet .page-band-ruler[data-axis=x]::after{left:var(--band-x);bottom:0;width:2px;height:7px}
+#page-bands-sheet .page-band-ruler[data-axis=y]::after{right:0;bottom:var(--band-y);width:7px;height:2px}
+#band-position-handle{position:absolute;z-index:1;left:var(--band-x);bottom:var(--band-y);translate:-50% 50%;width:24px;height:24px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none}
+#page-bands-sheet[data-active-band=header] .page-band-ruler[data-axis=y]::after{top:var(--band-y);bottom:auto}
+#page-bands-sheet[data-active-band=header] #band-position-handle{top:var(--band-y);bottom:auto;translate:-50% -50%}
+#band-position-handle::after{content:'';width:10px;height:10px;border:2px solid white;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#band-position-handle:is(:hover,:focus-visible){background:var(--soft)}
+#band-position-handle:active{cursor:grabbing}
 #page-bands-slide{position:absolute;inset:0;pointer-events:none}
 #page-bands-slide>.object,#page-bands-slide>svg{opacity:.42}
 .page-band-zone{position:absolute;left:0;right:0;width:100%;height:13%;min-height:20px;padding:0 5%;border:0;border-radius:0;background:transparent;color:var(--accent);text-align:left}
