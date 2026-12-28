@@ -342,6 +342,25 @@ regression('copy-and-paste-whole-page',async({root,open})=>{
   assert.equal(await page.locator('#outline [data-page]').count(),4);
 });
 
+regression('copy-whole-page-from-focused-outline-entry',async({root,open})=>{
+  const page=await open();
+  const focused=page.locator('#outline [data-page="'+second+'"]');
+  await focused.focus();
+  await focused.press('ControlOrMeta+C');
+  await el(page,'clipboard-status').getByText('已复制整页，可粘贴为新页。').waitFor();
+  await el(page,'paste-page').click();
+  await page.locator('#outline [data-page]').nth(2).waitFor();
+  await el(page,'clipboard-status').getByText('已粘贴整页：浏览器回归目标页 · 副本。').waitFor();
+  const copied=page.locator('#outline [aria-current="page"]');
+  await copied.waitFor();
+  const id=await copied.getAttribute('data-page');
+  const pasted=readHTML(await saved(root,id),id);
+  assert.notEqual(id,second);
+  assert.equal(pasted.title,'浏览器回归目标页 · 副本');
+  assert.equal(pasted.format,'a6');
+  assert.deepEqual(pasted.objects,target.objects);
+});
+
 regression('canvas-context-menu-selection-and-keyboard',async({root,open})=>{
   const page=await open(), slide=el(page,'slide'), menu=el(page,'canvas-menu');
   const command=id=>menu.locator(`[data-command="${id}"]`);

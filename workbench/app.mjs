@@ -544,12 +544,26 @@ async function changeOutline(body) {
   } finally {busy=false;refreshStatus();}
 }
 const pageClipboard='application/x-html-studio-page-v1';
-function copyPage(){
-  if(!model||busy||previewSource)return;
-  pageClipboardEntry={model:copy(model),page:model.id};
+function setPageClipboard(page, pageId){
+  pageClipboardEntry={model:copy(page),page:pageId};
   toolDisabled('paste-page',false);
   clipboardFeedback(t('已复制整页，可粘贴为新页。'));
   return pageClipboardEntry;
+}
+function copyPage(){
+  if(!model||busy||previewSource)return;
+  return setPageClipboard(visiblePage(),model.id);
+}
+async function copyFocusedPage(pageId){
+  if(!model||busy||previewSource)return;
+  try{
+    const page=await pageSnapshot(pageId);
+    setPageClipboard(page,pageId);
+    if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+      const data=new Blob([JSON.stringify(page)],{type:pageClipboard});
+      await navigator.clipboard.write([new ClipboardItem({[pageClipboard]:data})]).catch(()=>{});
+    }
+  }catch(error){clipboardFeedback(t('无法复制整页。{0}',error.message));}
 }
 async function pastePage(payload=pageClipboardEntry?.model){
   if(!payload||!model||busy||previewSource){clipboardFeedback(t('无法粘贴整页：工作台正在加载或当前处于只读预览。'));return;}
@@ -835,6 +849,11 @@ function pageListItem(section,p,n) {
   };
   b.onkeydown=e=>{
     if(e.defaultPrevented||busy)return;
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='c'){
+      e.preventDefault();
+      if(p.id===model?.id)copyPage();else void copyFocusedPage(p.id);
+      return;
+    }
     if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['Enter',' '].includes(e.key)){
       e.preventDefault();if(!e.repeat)extendRange();
     }
@@ -2275,7 +2294,7 @@ const canEditObjects=e=>canUseObjectActions(e)&&objectFocus(e.target);
 const canUseObjectClipboard=e=>canUseObjectActions(e)&&(objectFocus(e.target)||
   (e.target instanceof Element&&e.target.matches('[data-page],#edit-prev-page,#edit-next-page,#crop-image,#copy-image')));
 const canUsePageClipboard=e=>canUseObjectActions(e)&&e.target instanceof Element&&
-  Boolean(e.target.closest('#outline,.outline-tools'));
+  Boolean(e.target.closest('#outline,.outline-tools')||document.activeElement?.closest?.('#outline,.outline-tools'));
 const canvasMenu=$('canvas-menu'), canvasMenuItems=$('canvas-menu-items'), canvasMenuAnchor=$('canvas-menu-anchor');
 const menuButtons=[...canvasMenuItems.querySelectorAll('button')];
 const menuSeparators=[...canvasMenuItems.querySelectorAll('hr')];
@@ -2396,7 +2415,10 @@ window.addEventListener('pointerdown',e=>{if(canvasMenuOpen()&&!canvasMenu.conta
 const objectClipboard='application/x-html-studio-object-v1', selectionClipboard='application/x-html-studio-selection-v2';
 document.addEventListener('copy',e=>{
   if(canUsePageClipboard(e)&&e.clipboardData){
+    const focused=(document.activeElement?.closest?.('[data-page]')??e.target.closest('[data-page]'))?.dataset.page;
+    if(focused&&focused!==model?.id){e.preventDefault();void copyFocusedPage(focused);return;}
     const payload=copyPage();
+    if(!payload)return;
     e.clipboardData.setData(pageClipboard,JSON.stringify(payload.model));
     e.preventDefault();return;
   }
@@ -2439,6 +2461,12 @@ document.addEventListener('paste',e=>{
   if(!raw&&objectClipboardEntry){e.preventDefault();pasteCopiedObjects();}
 });
 document.addEventListener('keydown',e=>{
+  const focusedPage=document.activeElement?.closest?.('[data-page]');
+  if(!e.defaultPrevented&&focusedPage&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='c'&&canUseObjectActions(e)){
+    e.preventDefault();
+    if(focusedPage.dataset.page===model?.id)copyPage();else void copyFocusedPage(focusedPage.dataset.page);
+    return;
+  }
   if(!model||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]')||
     shapesOpen()||
     e.target?.closest?.('#studio-settings')||('popover' in HTMLElement.prototype&&$('studio-settings').matches(':popover-open')))return;
