@@ -169,6 +169,7 @@ npm start -- --port 4378 --export-root "/绝对路径/交付目录"
 - 属性栏只显示多选成员共有的设置。批量改样式不会覆盖各自的文字，文字和箭头端点仅能单独编辑。部分样式值不同时，修改某项会把该项统一应用到选区。
 - 在右侧「属性 → 文本」选中文字后，改色或加粗只影响所选片段；没有选中文字时，统一修改整个文本框，并覆盖同类局部样式。字形区的 **B** 和「文字色」遵循同一规则。点「恢复默认」可清除当前范围的局部颜色，让文字重新使用文本框的默认颜色。样式可撤销，并随草稿、写回、播放与导出保留。
 - 按 `Backspace` / `Delete` 删除选区。「创建副本」在当前页生成一份副本。要跨页复制，先点「复制对象」或按 `Ctrl/⌘+C`，在同一工作台标签页打开目标页，再点「粘贴对象」或按 `Ctrl/⌘+V`。粘贴会生成新 ID，保留所复制的图片、组合与内部连线，指向未复制对象的端点转为自由点。变换可撤销，组合和动画随草稿自动保存。文本与属性输入框保留原生编辑快捷键。
+- 大纲栏的「复制页」会复制当前页面实体及其草稿内容。「粘贴页」会在当前页后创建新页面，保留页面规格、对象、组合和备注，并为新页生成新的页面 ID。也可以在页面清单中聚焦页面后使用 `Ctrl/⌘+C` 和 `Ctrl/⌘+V`。
 
 - 右击画布中的已选对象会保留整个选区，右击其他对象会选中该对象或其所属组合。菜单可组合或取消组合、复制、创建副本、调整层序和删除。选中单张图片时可裁剪或复制图片，右击空白画布可粘贴对象或系统剪贴板图片。画布获得焦点后可用 `Shift+F10` 或菜单键打开，使用方向键选择，按 `Esc` 返回画布。文字编辑区保留系统右键菜单。
 
@@ -488,6 +489,7 @@ UI exports can include browser drafts and do not write back to source. Studio ca
 - Properties shows only settings common to all selected objects. Batch styling keeps each object's text intact. Text and arrow endpoints can only be edited individually. Changing a property whose values differ applies one value to the selection.
 - Select text in **Properties → Text** to recolor or bold just that range. With no text selected, the change applies to the whole text box and replaces overrides of the same kind. The **B** button and **Text Color** follow the same rule. Use **Restore Default** to clear local color in the current range and fall back to the text box color. Formatting is undoable and preserved in drafts, writeback, playback, and export.
 - Press `Backspace` / `Delete` to delete the selection. **Duplicate** creates a copy on the current page. To copy across pages, use **Copy Objects** or `Ctrl/⌘+C`, open the destination in the same Studio tab, and use **Paste Objects** or `Ctrl/⌘+V`. Pasted objects receive new IDs and retain images, groups, and internal connections. Endpoints attached to objects outside the copied selection become free points. Transforms are undoable, and groups and animations are autosaved in the draft. Text editors and property inputs keep their native editing shortcuts.
+- **Copy Page** in the outline copies the current page entity and its draft content. **Paste Page** creates a new page after the current page, preserving the page format, objects, groups, and notes while generating a new page ID. You can also focus a page in the outline and use `Ctrl/⌘+C` and `Ctrl/⌘+V`.
 
 - Right-click a selected object to keep the full selection, or right-click another object to select it or its group. Use the menu to group or ungroup, copy, duplicate, reorder, or delete objects. A single selected image also offers crop and copy-image actions. Right-click empty canvas to paste objects or an image from the system clipboard. With the canvas focused, open the menu with `Shift+F10` or the Menu key, navigate with the arrow keys, and press `Esc` to return to the canvas. Text editing keeps the native context menu.
 

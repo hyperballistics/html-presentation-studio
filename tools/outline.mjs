@@ -79,7 +79,9 @@ async function writeOutline(workspace,match,body,explicitId) {
         const neighbor=section.pages.at(-1)?.id??previous[0];
         inheritedFormat=(await ws.read(neighbor)).model.format;
         added={id,title,file};
-        section.pages.push(added);affected=id;break;
+        const after=typeof body.after_page==='string'?section.pages.findIndex(page=>page.id===body.after_page):-1;
+        if(body.after_page!==undefined&&after<0)throw httpError(404,'插入位置不在该分节。');
+        section.pages.splice(after<0?section.pages.length:after+1,0,added);affected=id;break;
       }
       case 'remove-page': {
         const index=section.pages.findIndex(p=>p.id===body.page);

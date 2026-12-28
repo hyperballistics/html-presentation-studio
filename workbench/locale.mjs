@@ -1,6 +1,15 @@
 // Source strings are Studio chrome only. Never pass slide or comment content as keys.
 // Rows: Simplified Chinese, English, Traditional Chinese (omitted if unchanged).
 const messages=new Map([
+  ["复制页", "Copy Page", "複製頁"],
+  ["粘贴页", "Paste Page", "貼上頁"],
+  ["已复制整页，可粘贴为新页。", "Page copied. Paste it as a new page.", "已複製整頁，可貼上為新頁。"],
+  ["无法粘贴整页：当前页面没有所属分节。", "Unable to paste the page because the current page has no section.", "無法貼上整頁：目前頁面沒有所屬分節。"],
+  ["无法粘贴整页：工作台正在加载或当前处于只读预览。", "Unable to paste while Studio is loading or showing a read-only preview.", "無法貼上整頁：工作台正在載入或目前處於唯讀預覽。"],
+  ["无法粘贴整页。{0}", "Unable to paste the page. {0}", "無法貼上整頁。{0}"],
+  ["新页面创建后无法载入。", "The new page could not be loaded after creation.", "新頁面建立後無法載入。"],
+  ["已粘贴整页：{0}。", "Page pasted: {0}.", "已貼上整頁：{0}。"],
+  ["未命名页面", "Untitled page", "未命名頁面"],
   ["移动页脚位置","Move footer anchor","移動頁尾位置"],
   ["移动页眉位置","Move header anchor","移動頁首位置"],
   ["拖动或按方向键调整位置","Drag or use arrow keys to adjust position","拖曳或按方向鍵調整位置"],

@@ -31,6 +31,7 @@ const preferences=mountSettings(name=>{
   if(name==='language'&&model){
     labelCanvas();renderConflict();render();
     for(const side of panelSides)labelPanel(side);
+    labelPageClipboard();
     drawOutline(null);
   }
 });
@@ -524,7 +525,7 @@ const lazyThumbs=new IntersectionObserver(entries=>{
     }).catch(()=>{});
   }
 },{root:$('left-content')});
-let outlineEdit, pageDrag, pageAnchor;
+let outlineEdit, pageDrag, pageAnchor, pageClipboardEntry;
 let outlineSelection=new Set();
 const sectionKey=id=>panelKey(`section:${id}`);
 function updateCatalog(next) {
@@ -542,6 +543,38 @@ async function changeOutline(body) {
     updateCatalog(next);return next.affected;
   } finally {busy=false;refreshStatus();}
 }
+const pageClipboard='application/x-html-studio-page-v1';
+function copyPage(){
+  if(!model||busy||previewSource)return;
+  pageClipboardEntry={model:copy(model),page:model.id};
+  toolDisabled('paste-page',false);
+  clipboardFeedback(t('已复制整页，可粘贴为新页。'));
+  return pageClipboardEntry;
+}
+async function pastePage(payload=pageClipboardEntry?.model){
+  if(!payload||!model||busy||previewSource){clipboardFeedback(t('无法粘贴整页：工作台正在加载或当前处于只读预览。'));return;}
+  try{validate({...payload,id:model.id},model.id);}catch(error){clipboardFeedback(t('无法粘贴整页。{0}',error.message));return;}
+  const section=catalog.sections.find(s=>s.pages.some(p=>p.id===model.id));
+  if(!section){clipboardFeedback(t('无法粘贴整页：当前页面没有所属分节。'));return;}
+  const title=`${payload.title||t('未命名页面')} · 副本`;
+  try{
+    const affected=await changeOutline({op:'add-page',section:section.id,title,after_page:model.id});
+    const created=await openPage(affected,{selectDefault:false});
+    if(!created)throw new Error(t('新页面创建后无法载入。'));
+    const next={...copy(payload),id:affected,title};
+    const savedPage=await api(endpoint(affected),{method:'PUT',headers:{'If-Match':`"${source.revision}"`},body:JSON.stringify(next)});
+    source=savedPage;model=savedPage.model;draftCheckpoint=model;draftPending=false;cached=null;
+    select(model.objects.length?[model.objects.find(o=>o.id==='hero-title')?.id||model.objects[0].id]:[],false);
+    drawOutline();render();refreshStatus();
+    clipboardFeedback(t('已粘贴整页：{0}。',title));
+  }catch(error){clipboardFeedback(t('无法粘贴整页。{0}',error.message));}
+}
+action('copy-page',copyPage);
+action('paste-page',()=>void pastePage());
+function labelPageClipboard(){
+  bindLabel($('copy-page'),'复制页');bindLabel($('paste-page'),'粘贴页');
+}
+labelPageClipboard();
 const pageBandsForm=$('page-bands-form'), pageBandsDialog=$('page-bands-dialog');
 const bandsPreview=$('page-bands-preview'), bandsSheet=$('page-bands-sheet'), bandsSlide=$('page-bands-slide');
 const bandRegions=['header','footer'], bandHandle=$('band-position-handle');
@@ -2241,6 +2274,8 @@ const canEditObjects=e=>canUseObjectActions(e)&&objectFocus(e.target);
 // A click on the outline or page controls can retain focus after the destination page loads.
 const canUseObjectClipboard=e=>canUseObjectActions(e)&&(objectFocus(e.target)||
   (e.target instanceof Element&&e.target.matches('[data-page],#edit-prev-page,#edit-next-page,#crop-image,#copy-image')));
+const canUsePageClipboard=e=>canUseObjectActions(e)&&e.target instanceof Element&&
+  Boolean(e.target.closest('#outline,.outline-tools'));
 const canvasMenu=$('canvas-menu'), canvasMenuItems=$('canvas-menu-items'), canvasMenuAnchor=$('canvas-menu-anchor');
 const menuButtons=[...canvasMenuItems.querySelectorAll('button')];
 const menuSeparators=[...canvasMenuItems.querySelectorAll('hr')];
@@ -2360,6 +2395,11 @@ window.addEventListener('pointerdown',e=>{if(canvasMenuOpen()&&!canvasMenu.conta
 
 const objectClipboard='application/x-html-studio-object-v1', selectionClipboard='application/x-html-studio-selection-v2';
 document.addEventListener('copy',e=>{
+  if(canUsePageClipboard(e)&&e.clipboardData){
+    const payload=copyPage();
+    e.clipboardData.setData(pageClipboard,JSON.stringify(payload.model));
+    e.preventDefault();return;
+  }
   if(!canUseObjectClipboard(e)||!e.clipboardData)return;
   const payload=copyObjects();if(!payload)return;
   e.clipboardData.setData(selectionClipboard,JSON.stringify(payload));
@@ -2369,6 +2409,13 @@ document.addEventListener('copy',e=>{
   e.preventDefault();
 });
 document.addEventListener('paste',e=>{
+  if(canUsePageClipboard(e)){
+    const raw=e.clipboardData?.getData(pageClipboard);
+    if(raw){
+      try{e.preventDefault();void pastePage(JSON.parse(raw));return;}catch{/* Use the in-session clipboard if the payload is malformed. */}
+    }
+    if(pageClipboardEntry){e.preventDefault();void pastePage();return;}
+  }
   if(!canUseObjectClipboard(e))return;
   const data=e.clipboardData;
   const selectionData=data?.getData(selectionClipboard);
